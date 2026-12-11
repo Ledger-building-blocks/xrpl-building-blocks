@@ -1,5 +1,5 @@
 /* Atomic gift split (Batch, XLS-56)
-   A gift and its whole split (e.g. 80% programs / 10% reserve / 10% operations) settle as ONE all-or-nothing Batch:
+   A gift and its whole split (e.g. 90% aid / 3% reserve / 7% operations) settle as ONE all-or-nothing Batch:
    either every payment lands or none do, so the split is provable rather than promised.
    Multi-account: the donor (or on-ramp) signs the outer Batch; the program wallet co-signs via BatchSigners.
    Falls back to separate payments only when the network refuses Batch before applying anything. */
@@ -94,17 +94,26 @@ export async function submitBatch(client, outer, inners, coSigners = [], cosignR
   const signed = outer.sign(tx);
   let res;
   try { res = await client.submitAndWait(signed.tx_blob); }
-  catch (e) { if (/\b(tem|tef)[A-Z_]+|notSupported|disabled/i.test(String(e.message))) e.fallbackSafe = true; throw e; }
+  // Only a definite "never applied" answer from the network allows the plain-payment fallback: a tem/tef result code
+  // (exact, upper case) or notSupported. Anything vague ("temporarily unavailable", a dropped connection) may have
+  // applied, so it is NOT safe to send the payments again (that would pay twice).
+  catch (e) { if (/(^|[^A-Za-z])(tem|tef)[A-Z_]{3,}\b|\bnotSupported\b/.test(String(e.message))) e.fallbackSafe = true; throw e; }
   if (res.result.meta.TransactionResult !== "tesSUCCESS") { const e = new Error(res.result.meta.TransactionResult); e.fallbackSafe = true; throw e; }
   // the outer Batch succeeding doesn't prove the inner payments did — check each
   const innerHashes = tx.RawTransactions.map(r => xrpl.hashes.hashSignedTx(r.RawTransaction));
+  const codes = [];
   for (const h of innerHashes) {
     let t = null;
     for (let i = 0; i < 6 && !t; i++) { try { const r = await client.request({ command: "tx", transaction: h }); if (r.result.validated) t = r.result; } catch (_) {} if (!t) await sleep(1000); }
     if (!t) throw new Error("Batch submitted but inner payments not confirmed yet — check before retrying");
-    if (t.meta.TransactionResult !== "tesSUCCESS") { const e = new Error("Batch rolled back: " + t.meta.TransactionResult); e.fallbackSafe = true; throw e; }
+    codes.push(t.meta.TransactionResult);
   }
-  return { hash: res.result.hash, innerHashes };
+  const applied = codes.filter(c => c === "tesSUCCESS").length;
+  if (applied === codes.length) return { hash: res.result.hash, innerHashes };
+  // the fallback may only run if NOTHING applied; a partly applied Batch (the Feb 2026 amendment bug) must never be
+  // re-sent, or the parts that did land would be paid twice
+  if (applied === 0) { const e = new Error("Batch rolled back: " + codes.join(", ")); e.fallbackSafe = true; throw e; }
+  throw new Error(`Batch partly applied (${codes.join(", ")}): do NOT retry; settle the missing payments by hand`);
 }
 /** Gift in → reserve share out → operations share out, atomically when possible. Returns { hash, batched }. */
 export async function settleGift(client, { source, program, reserveAddr, opsAddr, amount, shares, makeAmount, memo }) {

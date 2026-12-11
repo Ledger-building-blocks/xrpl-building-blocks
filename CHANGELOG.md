@@ -2,6 +2,13 @@
 
 Every fix here was found by a round of deliberate attacks against the code, run after the previous round's fixes. Holes are listed only after they're fixed, and each fix comes with a test that proves it.
 
+## Round 66 (December 2026): gift split, the fallback path
+
+3 ways to make a donor and the program pay twice; all 3 got through before the fix and are blocked now (`test/attacks66.test.js`).
+
+- **An error that sounds final but isn't.** If the Batch went through and the connection then said "Temporarily unavailable" or "reconnect disabled", the error check read the message as a "never applied" code (it ignored letter case), so the whole split was sent again as separate payments. Now only an exact `tem`/`tef` result code or `notSupported` allows the fallback.
+- **A partly applied Batch.** If some inner payments landed and another failed (the Feb 2026 Batch amendment bug), the fallback re-sent everything. It now runs only when nothing applied; anything else stops and asks a person to settle the rest by hand.
+
 ## Round 65 (December 2026): donor cards, money that counts toward a vote
 
 7 ways to vote with money that shouldn't count; all 7 got through before the fix and are blocked now (`test/attacks65.test.js`).
