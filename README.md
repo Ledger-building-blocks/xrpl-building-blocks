@@ -1,0 +1,59 @@
+# XRPL Building Blocks
+
+Open, attack-tested building blocks for putting real-world money flows on the XRP Ledger, so anyone can follow a dollar from the person who gave it to the place it was spent.
+
+## Why this exists
+
+Most organizations that handle other people's money (nonprofits, aid groups, co-ops, grant programs, DAOs, and one day public budgets) ask the people who fund them to trust a yearly report. These blocks are a different starting point: every rule about the money lives in code, every movement is on a public ledger, and every claim ("it was delivered", "the board approved it", "this is our real address") can be checked by anyone, without trusting the organization.
+
+This is the **core**, not the finished building. Each block does one job well and is meant to be built on: better identity tools, sensors, smarter escrows and new XRPL features will plug into it over time. If you fork one piece and build something real with it, it has done its job.
+
+## The add-ons
+
+Each add-on also lives in its own repository with just its files and its own tests:
+
+| Add-on | What it's for | Repository |
+|---|---|---|
+| Treasury guard | A treasury no small group can drain: propose → vote → wait → co-sign by a split gatekeeper key, time-locked slices, unpredictable buys, price checks | [xrpl-treasury-guard](https://github.com/Ledger-building-blocks/xrpl-treasury-guard) |
+| Proof escrow | Pay when the work is proven done, refund when it isn't: delivery proofs on the ledger, escrows released only by independent checkers | [xrpl-proof-escrow](https://github.com/Ledger-building-blocks/xrpl-proof-escrow) |
+| Delivery codes | Supplier-signed pallet codes and recipients' one-time codes, with flags for fabricated deliveries | [xrpl-delivery-codes](https://github.com/Ledger-building-blocks/xrpl-delivery-codes) |
+| Donor cards | Gift receipts and donor cards as NFTs, salted IDs, one vote per verified person, flags for vote buying | [xrpl-donor-cards](https://github.com/Ledger-building-blocks/xrpl-donor-cards) |
+| Gift split | A gift and its whole split settle as one all-or-nothing Batch; pay in XRP, receive a stablecoin | [xrpl-gift-split](https://github.com/Ledger-building-blocks/xrpl-gift-split) |
+| Official addresses | Stops a hacked or look-alike website from swapping in a thief's address | [xrpl-official-addresses](https://github.com/Ledger-building-blocks/xrpl-official-addresses) |
+
+The companion watchdog, [Ledger Watch](https://github.com/Ledger-watch/ledger-watch), reads the ledger and flags patterns worth a closer look.
+
+This repository holds all of them together, with the full test suite, because many attacks cross more than one block.
+
+## What's here
+
+- `blocks/`: every block (see `blocks/BLOCKS.md` for a one-line description of each). Each file is standalone: copy it into your project. The only dependency is `xrpl` (tested with 5.4.0).
+- `test/`: the full suite. `npm test` runs it all.
+- `test/testnet-runner.html`: runs the blocks against the **real XRP Ledger Testnet** in a browser, with a link to every transaction on the explorer.
+- `docs/threat-model.md`: every what-if we planned for, and a table of every attack round and what it fixed.
+- `docs/board-succession.md`: a playbook for replacing board members and recovering keys.
+- `proposals/proof-escrow.md`: the proof-escrow pattern written up for the XRPL community.
+
+## How it's been tested
+
+61 rounds of attacks, each run after the previous round's fixes, each round copying real incidents where we could (Bybit, Ronin, Multichain, Nomad, Beanstalk, Radiant, DNS hijacks, address poisoning, the XRPL Batch amendment bug, aid diversion and fabricated-roster fraud cases, and many more). Today the suite runs **613 attacks, all blocked**, plus **137 checks that honest use still works**. It also includes:
+
+- **Random-input stress tests** (fuzzing) on every block.
+- **Mutation testing:** every safety check was switched off one at a time to prove some test notices.
+- **Timing tests:** no check can be frozen by a flood of crafted data.
+
+`docs/threat-model.md` lists what each round found and how it was fixed. Testing can't prove anything is perfect; an outside security audit is still on the roadmap.
+
+## Where this can go next
+
+- An outside security audit.
+- Native Smart Escrows (XLS-100) once they're live, so the proof-escrow rule runs on the ledger itself (`proposals/smart-escrow-draft.rs` is a first sketch).
+- Tamper-evident NFC/RFID seals alongside QR codes for deliveries.
+- Public-spending mirrors: towns and agencies anchoring budgets and payments on the ledger.
+- More real-world add-ons: contractor milestone escrow, deeds and titles, licenses, warranties, rental deposits.
+
+Ideas, issues and forks are welcome.
+
+## License
+
+Apache-2.0. See `LICENSE`.

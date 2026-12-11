@@ -1,0 +1,124 @@
+/* Atomic gift split (Batch, XLS-56)
+   A gift and its whole split (e.g. 80% programs / 10% reserve / 10% operations) settle as ONE all-or-nothing Batch:
+   either every payment lands or none do, so the split is provable rather than promised.
+   Multi-account: the donor (or on-ramp) signs the outer Batch; the program wallet co-signs via BatchSigners.
+   Falls back to separate payments only when the network refuses Batch before applying anything. */
+// SPDX-License-Identifier: Apache-2.0
+// Part of XRPL Building Blocks (open tools for transparent organizations on the XRP Ledger). Standalone: copy this one file.
+// Needs: npm install xrpl   (tested with xrpl 5.4.0). Works in Node 18+ and modern browsers.
+import * as xrpl from "xrpl";
+
+/** Autofill, sign, submit and wait; throws unless the result is tesSUCCESS. */
+async function submit(client, wallet, tx) {
+  const prepared = await client.autofill(tx);
+  const signed = wallet.sign(prepared);
+  const res = await client.submitAndWait(signed.tx_blob);
+  const code = res.result.meta.TransactionResult;
+  if (code !== "tesSUCCESS") throw new Error(code);
+  return res.result;
+}
+export const TF_INNER_BATCH = 0x40000000, TF_ALL_OR_NOTHING = 0x00010000;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+export function innerPayment(from, to, amount, memo, extra = {}) {
+  const tx = { TransactionType: "Payment", Account: from, Destination: to, Amount: amount, Flags: TF_INNER_BATCH, ...extra };
+  if (memo) tx.Memos = [{ Memo: { MemoData: xrpl.convertStringToHex(memo) } }];
+  return { RawTransaction: tx };
+}
+/** Amounts for a split. shares: { reserve: 0.03, ops: 0.07 } — the rest is aid and stays in the program wallet. */
+export function splitAmounts(total, shares) {
+  const ok = v => Number.isFinite(v) && v >= 0;
+  if (!(total > 0) || !ok(shares.reserve) || !ok(shares.ops) || shares.reserve + shares.ops > 1) throw new Error("split shares must be 0 or more and add up to at most 100%");
+  // round the reserve and operations cuts DOWN (never up), so rounding can only ever favour aid (Balancer, Nov 2025:
+  // tiny rounding steps repeated many times moved value the rules said couldn't move)
+  const down = v => Math.floor(v * 100 + 1e-9) / 100;
+  const reserve = down(total * shares.reserve), ops = down(total * shares.ops);
+  return { aid: Math.round((total - reserve - ops) * 1e8) / 1e8, reserve, ops };
+}
+/* A co-signer must check what it signs. Someone else (a donor, an on-ramp) builds the Batch; before the program wallet
+   co-signs, every inner transaction FROM the program wallet must be a plain payment to an allowed address, and the
+   total it sends can't exceed what the split says. Otherwise a "gift" could hide a payment to a thief. */
+// XRP (a string), a trust-line token (currency + issuer) or an MPT (issuance id only): an MPT must match by its id, or
+// any MPT would "match" any other (neither has a currency or issuer to compare)
+const sameAsset = (a, b) => typeof a === "string" || a === "XRP" ? typeof b === "string"
+  : !!(b && typeof b === "object") && (a.mpt_issuance_id != null || b.mpt_issuance_id != null
+    ? typeof a.mpt_issuance_id === "string" && a.mpt_issuance_id === b.mpt_issuance_id
+    : typeof a.currency === "string" && a.currency === b.currency && a.issuer === b.issuer);
+const amt = a => typeof a === "string" ? Number(a) : Number(a.value);
+/* rules: {
+     minIn:    the gift the co-signer must RECEIVE in this same Batch (amount in the asset's units), required
+     asset:    a sample amount of the one asset allowed (XRP drops string, or {currency, issuer}), required
+     expected: exactly the payments the co-signer may send, [{ to, amount }] (amount in the asset's units), required
+   }  The Batch must be all-or-nothing, so the co-signer never pays out unless the gift lands in the same instant. */
+export function checkBatchForCosign(batch, cosigner, rules) {
+  const reasons = [], { minIn, asset, expected } = rules || {};
+  if (minIn == null || asset == null || !Array.isArray(expected)) return { ok: false, reasons: ["co-sign rules must state the incoming gift, the asset and the exact payouts"] };
+  if (((batch.Flags || 0) & 0x000F0000) !== TF_ALL_OR_NOTHING) reasons.push("the Batch must be all-or-nothing");
+  let gotIn = 0; const left = expected.map(e => ({ ...e }));
+  for (const r of batch.RawTransactions || []) {
+    const t = r.RawTransaction;
+    if (t.Account !== cosigner) {
+      // anything from another account must be a plain gift to the co-signer: no side transactions riding along
+      // (the Feb 2026 batch bug used extra inner transactions from a newly created account)
+      if (t.TransactionType === "Payment" && t.Destination === cosigner && sameAsset(asset, t.Amount) && !t.SendMax && !t.Paths && !t.DeliverMin && !(((t.Flags || 0) & ~TF_INNER_BATCH) !== 0)) gotIn += amt(t.Amount);
+      else reasons.push(`a ${t.TransactionType} from ${t.Account} rides along in the batch: only gifts to the co-signer are allowed`);
+      continue;
+    }
+    if (t.TransactionType !== "Payment") { reasons.push(`${t.TransactionType} from the co-signer isn't allowed`); continue; }
+    if (!sameAsset(asset, t.Amount)) { reasons.push("payment in a different asset than the gift"); continue; }
+    if (t.SendMax || t.Paths || t.DeliverMin || t.DestinationTag != null) reasons.push("extra payment fields (SendMax, Paths, DeliverMin, DestinationTag) aren't allowed");
+    if (((t.Flags || 0) & ~TF_INNER_BATCH) !== 0) reasons.push("payment flags other than the batch flag aren't allowed");
+    const i = left.findIndex(e => e.to === t.Destination && Math.abs(Number(e.amount) - amt(t.Amount)) < 1e-9);
+    if (i < 0) reasons.push(`unexpected payout: ${amt(t.Amount)} to ${t.Destination}`); else left.splice(i, 1);
+  }
+  if (left.length) reasons.push(`missing expected payout(s) to ${left.map(e => e.to).join(", ")}`);
+  if (gotIn + 1e-9 < Number(minIn)) reasons.push(`the gift into the co-signer is ${gotIn}, less than the required ${minIn}`);
+  return { ok: reasons.length === 0, reasons };
+}
+/** Submit inner payments as one Batch. outer signs; coSigners are the other accounts with inner transactions.
+    cosignRules: { [coSignerAddress]: { allowedDestinations, maxOut } } — checked before each co-signer signs. */
+export async function submitBatch(client, outer, inners, coSigners = [], cosignRules = null) {
+  for (const s of coSigners) {
+    const rules = cosignRules && cosignRules[s.address];
+    if (!rules) throw new Error(`no co-sign rules for ${s.address}: a co-signer must check what it signs`);
+    const v = checkBatchForCosign({ Flags: TF_ALL_OR_NOTHING, RawTransactions: inners }, s.address, rules);   // the same mode submitBatch uses below
+    if (!v.ok) throw new Error("co-signer refused: " + v.reasons.join("; "));
+  }
+  let tx;
+  try {
+    tx = await client.autofill({ TransactionType: "Batch", Account: outer.address, Flags: TF_ALL_OR_NOTHING, RawTransactions: inners }, coSigners.length);
+    const sigs = [];
+    for (const s of coSigners) { const copy = JSON.parse(JSON.stringify(tx)); xrpl.signMultiBatch(s, copy); sigs.push(...copy.BatchSigners); }
+    if (sigs.length) tx.BatchSigners = sigs;
+  } catch (e) { e.fallbackSafe = true; throw e; }
+  const signed = outer.sign(tx);
+  let res;
+  try { res = await client.submitAndWait(signed.tx_blob); }
+  catch (e) { if (/\b(tem|tef)[A-Z_]+|notSupported|disabled/i.test(String(e.message))) e.fallbackSafe = true; throw e; }
+  if (res.result.meta.TransactionResult !== "tesSUCCESS") { const e = new Error(res.result.meta.TransactionResult); e.fallbackSafe = true; throw e; }
+  // the outer Batch succeeding doesn't prove the inner payments did — check each
+  const innerHashes = tx.RawTransactions.map(r => xrpl.hashes.hashSignedTx(r.RawTransaction));
+  for (const h of innerHashes) {
+    let t = null;
+    for (let i = 0; i < 6 && !t; i++) { try { const r = await client.request({ command: "tx", transaction: h }); if (r.result.validated) t = r.result; } catch (_) {} if (!t) await sleep(1000); }
+    if (!t) throw new Error("Batch submitted but inner payments not confirmed yet — check before retrying");
+    if (t.meta.TransactionResult !== "tesSUCCESS") { const e = new Error("Batch rolled back: " + t.meta.TransactionResult); e.fallbackSafe = true; throw e; }
+  }
+  return { hash: res.result.hash, innerHashes };
+}
+/** Gift in → reserve share out → operations share out, atomically when possible. Returns { hash, batched }. */
+export async function settleGift(client, { source, program, reserveAddr, opsAddr, amount, shares, makeAmount, memo }) {
+  const s = splitAmounts(amount, shares);
+  const inners = [innerPayment(source.address, program.address, makeAmount(amount), memo || "Gift")];
+  if (s.reserve > 0) inners.push(innerPayment(program.address, reserveAddr, makeAmount(s.reserve), "Reserve share"));
+  if (s.ops > 0) inners.push(innerPayment(program.address, opsAddr, makeAmount(s.ops), "Operations share"));
+  const unit = v => amt(makeAmount(v));
+  const expected = []; if (s.reserve > 0) expected.push({ to: reserveAddr, amount: unit(s.reserve) }); if (s.ops > 0) expected.push({ to: opsAddr, amount: unit(s.ops) });
+  const rules = { [program.address]: { minIn: unit(amount), asset: makeAmount(amount), expected } };
+  try { const b = await submitBatch(client, source, inners, [program], rules); return { hash: b.hash, batched: true, ...s }; }
+  catch (e) { if (!e.fallbackSafe) throw e; }
+  const plain = i => { const t = { ...i.RawTransaction }; delete t.Flags; return t; };
+  const first = await submit(client, source, plain(inners[0]));
+  for (const i of inners.slice(1)) await submit(client, program, plain(i));
+  return { hash: first.hash, batched: false, ...s };
+}
