@@ -35,7 +35,7 @@ await attack("weak setup", "Gatekeeper created as 3-of-3 (one service down = no 
 await attack("domain hijack", "Hijacked website lists the attacker's address and the ledger Domain still matches", async () => {
   const toml = `[[ACCOUNTS]]\naddress = "${thief}"\n`, list = [partner];
   const c = { async request() { return { result: { transactions: [{ tx_json: { Account: T.tr, TransactionType: "AccountSet", Memos: official.officialListMemo(list), date: 1 }, meta: { TransactionResult: "tesSUCCESS" } }] } }; } };
-  return (await official.verifyAgainstRoot(c, thief, { rootAddress: T.tr, tomlText: toml, ledgerDomainHex: Buffer.from("example.org").toString("hex"), expectedDomain: "example.org" })).ok;
+  return (await official.verifyAgainstRoot(c, thief, { rootAddress: T.tr, pinnedRoots: [T.tr], tomlText: toml, ledgerDomainHex: Buffer.from("example.org").toString("hex"), expectedDomain: "example.org" })).ok;
 });
 await control("Board member reviews and signs exactly what was shown", async () => {
   const m = T.board[0], fp = await bm.signingFingerprint(shown, m.address);

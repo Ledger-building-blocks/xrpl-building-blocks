@@ -135,7 +135,7 @@ await attack("tally", "Vote from a card revoked after the snapshot", async () =>
 await attack("tally", "Vote-selling check run without saying when the vote was (window can't be placed)", async () => { await card.flagVoteSelling(never, [], {}); return true; });
 
 /* ---------- official addresses: the root account ---------- */
-const rootOk = { info: { Account: "r", Flags: 0x00100000 }, signers: { SignerQuorum: 4, SignerEntries: Array.from({ length: 7 }, () => ({ SignerEntry: { Account: W() } })) }, ageDays: 400 };
+const rootOk = { info: { Account: "r", Flags: 0x00100000 }, signers: { SignerQuorum: 4, SignerEntries: Array.from({ length: 7 }, () => ({ SignerEntry: { Account: W(), SignerWeight: 1 } })) }, ageDays: 400 };
 const rootClient = (o) => ({ async request(q) {
   if (q.command === "account_info") { if (o.info instanceof Error) throw o.info; return { result: { account_data: o.info } }; }
   if (q.command === "account_objects") { if (o.signers instanceof Error) throw o.signers; return { result: { account_objects: o.signers ? [{ LedgerEntryType: "SignerList", ...o.signers }] : [] } }; }
@@ -149,8 +149,8 @@ await attack("root", "Root's creation date can't be read: treated as old enough?
 await control("Genuine root: master key off, 4-of-7 board, 400 days old", async () => status({}));
 const hexOf = s => [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, "0")).join("");
 const donateAddr = W(), rootAddr = W();
-await attack("root", "Everything checks out, but the domain mixes alphabets (a look-alike site)", async () => (await oa.verifyAgainstRoot(rootClient({ ...rootOk, list: [donateAddr] }), donateAddr, { rootAddress: rootAddr, tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("exаmple.org"), expectedDomain: "exаmple.org" })).ok);
-await attack("root", "Root never published an official list", async () => (await oa.verifyAgainstRoot(rootClient({ ...rootOk }), donateAddr, { rootAddress: rootAddr, tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("example.org"), expectedDomain: "example.org" })).ok);
+await attack("root", "Everything checks out, but the domain mixes alphabets (a look-alike site)", async () => (await oa.verifyAgainstRoot(rootClient({ ...rootOk, list: [donateAddr] }), donateAddr, { rootAddress: rootAddr, pinnedRoots: [rootAddr], tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("exаmple.org"), expectedDomain: "exаmple.org" })).ok);
+await attack("root", "Root never published an official list", async () => (await oa.verifyAgainstRoot(rootClient({ ...rootOk }), donateAddr, { rootAddress: rootAddr, pinnedRoots: [rootAddr], tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("program.org"), expectedDomain: "program.org" })).ok);
 
 /* ---------- prices ---------- */
 await attack("prices", "Median of no prices at all", async () => Number.isFinite(po.medianOf([NaN, undefined])));
@@ -263,8 +263,8 @@ await attack("tally", "Vote from a revoked card is rejected, and for the revocat
 await attack("root", "Root's board is only 2 signers (looks like a multisig, isn't a board)", async () => !(await refused(/isn't controlled by a board/, () => oa.rootStatus(rootClient({ ...rootOk, signers: { SignerQuorum: 2, SignerEntries: [{ SignerEntry: { Account: W() } }, { SignerEntry: { Account: W() } }] } }), W()))));
 await attack("root", "Root's board has 7 signers but a quorum of 1", async () => !(await refused(/isn't controlled by a board/, () => oa.rootStatus(rootClient({ ...rootOk, signers: { ...rootOk.signers, SignerQuorum: 1 } }), W()))));
 const listedRoot = W(), listClient = { async request(q) { if (q.command === "account_tx" && !q.forward) return { result: { transactions: [{ tx_json: { TransactionType: "AccountSet", Account: listedRoot, Memos: oa.officialListMemo([donateAddr]) } }] } }; return rootClient(rootOk).request(q); } };
-await attack("root", "Look-alike domain with an otherwise perfect setup", async () => !(await refused(/mixes alphabets/, () => oa.verifyAgainstRoot(listClient, donateAddr, { rootAddress: listedRoot, tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("exаmple.org"), expectedDomain: "exаmple.org" }))));
-await control("Same setup on the real domain passes", async () => (await oa.verifyAgainstRoot(listClient, donateAddr, { rootAddress: listedRoot, tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("example.org"), expectedDomain: "example.org" })).ok);
+await attack("root", "Look-alike domain with an otherwise perfect setup", async () => !(await refused(/mixes alphabets/, () => oa.verifyAgainstRoot(listClient, donateAddr, { rootAddress: listedRoot, pinnedRoots: [listedRoot], tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("exаmple.org"), expectedDomain: "exаmple.org" }))));
+await control("Same setup on the real domain passes", async () => (await oa.verifyAgainstRoot(listClient, donateAddr, { rootAddress: listedRoot, pinnedRoots: [listedRoot], tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("program.org"), expectedDomain: "program.org" })).ok);
 await attack("pallet", "Pallet registered with no signature check", async () => !(await refused(/pass \{ verify \}/, () => pal.registerPallet(pal.createRegistry(), { code: "Z1", supplier: "S", contents: "c", weightKg: 1, purchaseOrder: "P", signature: "s" }, {}))));
 await attack("prices", "Median of no prices", async () => !(await refused(/no prices/, () => po.medianOf([]))));
 await attack("prices", "No vetted-provider list", async () => !(await refused(/approvedProviders/, () => po.medianPrice(failing, "XRP", "USD", []))));

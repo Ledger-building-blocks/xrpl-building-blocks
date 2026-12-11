@@ -119,7 +119,7 @@ await attack("donation page", "Hacked website shows the thief's address; thief a
   const dom = Buffer.from("example.org").toString("hex");              // and his own account's Domain field
   const opts = { tomlText: toml, ledgerDomainHex: dom, expectedDomain: "example.org" };
   const c = fakeLedger(); c.txs[realRoot] = [{ hash: "R", tx_json: { Account: realRoot, TransactionType: "AccountSet", Memos: official.officialListMemo([W().address]) } }];
-  return (await official.verifyAgainstRoot(c, thief, { ...opts, rootAddress: realRoot })).ok;
+  return (await official.verifyAgainstRoot(c, thief, { ...opts, rootAddress: realRoot, pinnedRoots: [realRoot] })).ok;
 });
 
 /* ===================== fake deliveries ===================== */
@@ -230,7 +230,7 @@ await control("Official address listed by the root account, the toml and the Dom
     : q.account === root && q.command === "account_objects" ? { result: { account_objects: [{ LedgerEntryType: "SignerList", SignerQuorum: 4, SignerEntries: Array.from({ length: 7 }, () => ({ SignerEntry: { Account: W().address, SignerWeight: 1 } })) }] } }
     : q.account === root && q.command === "account_tx" && q.forward ? { result: { transactions: [{ tx_json: { TransactionType: "Payment", Destination: root, date: Math.floor(Date.now() / 1000) - 946684800 - 400 * 86400 } }] } }
     : base(q);
-  return (await official.verifyAgainstRoot(c, real, { rootAddress: root, tomlText: `[[ACCOUNTS]]\naddress = "${real}"\n`, ledgerDomainHex: Buffer.from("example.org").toString("hex"), expectedDomain: "example.org" })).ok; });
+  return (await official.verifyAgainstRoot(c, real, { rootAddress: root, pinnedRoots: [root], tomlText: `[[ACCOUNTS]]\naddress = "${real}"\n`, ledgerDomainHex: Buffer.from("example.org").toString("hex"), expectedDomain: "example.org" })).ok; });
 await control("Real delivery: the verifier's own code check passes", async () => { const c = fakeLedger(), org = W(); const rec = await pod.buildProofRecord({ deliveryId: "D-1", profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }] }); rec.code = "482913"; await pod.mintProof(c, org, rec);
   return (await pe.checkDelivery(c, { deliveryId: "D-1", proofIssuer: org.address, minValue: 5, confirm: async r => r.code === "482913" })).ok; });
 await control("Honest 2-of-3 release despite one garbage share", async () => { const c = fakeLedger(), a = await escrowSetup(c);

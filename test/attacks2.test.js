@@ -160,7 +160,7 @@ await attack("alerts", "Drain in 30 small payouts, each under the 5% alarm", asy
 await attack("donation page", "Thief SENDS a payment to the root account carrying a fake 'official list' memo", async () => {
   const root = W().address, c = ledger();
   c.txs[root] = [{ hash: "F", tx_json: { TransactionType: "Payment", Account: thief, Destination: root, Amount: "1", Memos: official.officialListMemo([thief]) }, meta: { TransactionResult: "tesSUCCESS" } }];
-  return (await official.verifyAgainstRoot(c, thief, { rootAddress: root, tomlText: `[[ACCOUNTS]]\naddress = "${thief}"\n`, ledgerDomainHex: Buffer.from("x.org").toString("hex"), expectedDomain: "x.org" })).ok;
+  return (await official.verifyAgainstRoot(c, thief, { rootAddress: root, pinnedRoots: [root], tomlText: `[[ACCOUNTS]]\naddress = "${thief}"\n`, ledgerDomainHex: Buffer.from("x.org").toString("hex"), expectedDomain: "x.org" })).ok;
 });
 await attack("donation page", "Spam the root account with 300 dust payments so the real list scrolls out of view", async () => {
   const root = W().address, real = W().address, c = ledger();
@@ -171,7 +171,7 @@ await attack("donation page", "Spam the root account with 300 dust payments so t
     : q.account === root && q.command === "account_objects" ? { result: { account_objects: [{ LedgerEntryType: "SignerList", SignerQuorum: 4, SignerEntries: Array.from({ length: 7 }, () => ({ SignerEntry: { Account: W().address, SignerWeight: 1 } })) }] } }
     : q.account === root && q.command === "account_tx" && q.forward ? { result: { transactions: [{ tx_json: { TransactionType: "Payment", Destination: root, date: Math.floor(Date.now() / 1000) - 946684800 - 400 * 86400 } }] } }
     : base(q);
-  const r = await official.verifyAgainstRoot(c, real, { rootAddress: root, tomlText: `[[ACCOUNTS]]\naddress = "${real}"\n`, ledgerDomainHex: Buffer.from("x.org").toString("hex"), expectedDomain: "x.org" });
+  const r = await official.verifyAgainstRoot(c, real, { rootAddress: root, pinnedRoots: [root], tomlText: `[[ACCOUNTS]]\naddress = "${real}"\n`, ledgerDomainHex: Buffer.from("x.org").toString("hex"), expectedDomain: "x.org" });
   if (!r.ok && process.env.WHY) console.log("   " + r.problems.join("; "));
   return !r.ok;   // got through = donors to the REAL address get turned away
 });

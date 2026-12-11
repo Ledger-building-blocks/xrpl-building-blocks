@@ -58,14 +58,22 @@ export async function officialListOnLedger(client, rootAddress, maxPages = 50) {
    pinnedRoots. As a second line of defense the root is also checked on the ledger: it must be a multisig account (at
    least 3 signers, quorum of 2 or more) with its master key switched off, and at least 90 days old, which a root made
    during a hijack can't be. */
-export const ROOT_RULES = { minAgeDays: 90, minSigners: 3, minQuorum: 2 };
+export const ROOT_RULES = { minAgeDays: 90, minSigners: 3, minQuorum: 2 };   // minQuorum: the fewest PEOPLE who can sign, not the quorum number
+/** The fewest signers whose weights together reach the quorum: a "4-of-7" list where one signer has weight 4 is really 1. */
+export function fewestSigners(signerList) {
+  const w = (signerList.SignerEntries || []).map(e => Number((e.SignerEntry || e).SignerWeight) || 0).sort((a, b) => b - a);
+  const q = Number(signerList.SignerQuorum) || 0; if (q <= 0) return 0;
+  let sum = 0; for (let i = 0; i < w.length; i++) { sum += w[i]; if (sum >= q) return i + 1; }
+  return Infinity;   // the quorum can't be reached at all: nobody can sign (not our problem to flag here)
+}
 export async function rootStatus(client, rootAddress, rules = ROOT_RULES) {
   const problems = [];
   try { const d = (await client.request({ command: "account_info", account: rootAddress, ledger_index: "validated" })).result.account_data;
-    if (!((Number(d.Flags) || 0) & 0x00100000)) problems.push("the root account's master key is still on (a real root is board-controlled only)"); }
+    if (!((Number(d.Flags) || 0) & 0x00100000)) problems.push("the root account's master key is still on (a real root is board-controlled only)");
+    if (d.RegularKey) problems.push("the root account has a regular key, which can sign alone (a real root is board-controlled only)"); }
   catch (_) { problems.push("the root account doesn't exist on this network"); return problems; }
   try { const sl = ((await client.request({ command: "account_objects", account: rootAddress, type: "signer_list", ledger_index: "validated" })).result.account_objects || [])[0];
-    if (!sl || (sl.SignerEntries || []).length < rules.minSigners || !(sl.SignerQuorum >= rules.minQuorum)) problems.push(`the root account isn't controlled by a board (needs at least ${rules.minSigners} signers and a quorum of ${rules.minQuorum})`); }
+    if (!sl || (sl.SignerEntries || []).length < rules.minSigners || fewestSigners(sl) < rules.minQuorum) problems.push(`the root account isn't controlled by a board (needs at least ${rules.minSigners} signers, and at least ${rules.minQuorum} of them to sign anything)`); }
   catch (_) { problems.push("couldn't read the root account's signers"); }
   try { const first = ((await client.request({ command: "account_tx", account: rootAddress, limit: 1, forward: true })).result.transactions || [])[0];
     const tx = first && (first.tx_json || first.tx), ageDays = tx && tx.date != null ? (Date.now() / 1000 - (tx.date + 946684800)) / 86400 : 0;
@@ -73,17 +81,20 @@ export async function rootStatus(client, rootAddress, rules = ROOT_RULES) {
   catch (_) { problems.push("couldn't read when the root account was created"); }
   return problems;
 }
-/** A domain written in more than one alphabet (a Cyrillic "а" inside a Latin name) is a look-alike: refused. */
+/** A domain with ANY character outside plain ASCII letters, digits, hyphens and dots is refused as a possible look-alike:
+    a Cyrillic "а" inside a Latin name, a name written entirely in Cyrillic ("рау" for "pay"), full-width letters, or an
+    encoded (xn--) name. Real organizations that use a non-Latin domain should build that exact domain into the app. */
 export function mixedScriptDomain(domain) {
-  const labels = String(domain).normalize("NFKC").split(".");
-  return labels.some(l => { const latin = /[a-z]/i.test(l), other = /[^\x00-\x7F]/.test(l); return (latin && other) || /^xn--/i.test(l); });
+  const d = String(domain);
+  return !/^[A-Za-z0-9.-]+$/.test(d) || d.split(".").some(l => /^xn--/i.test(l));
 }
 /** Full check: listed by the root account on the ledger AND in the toml AND Domain matches, and the root is genuine. */
 export async function verifyAgainstRoot(client, address, { rootAddress, pinnedRoots = null, tomlText, ledgerDomainHex, expectedDomain, network = "main", rootRules = ROOT_RULES }) {
   const base = verifyOfficialAddress(address, { tomlText, ledgerDomainHex, expectedDomain, network });
   const problems = [...base.problems];
   if (mixedScriptDomain(expectedDomain)) problems.push(`"${expectedDomain}" mixes alphabets or uses an encoded name: it may be a look-alike of a real domain`);
-  if (pinnedRoots && !pinnedRoots.includes(rootAddress)) problems.push("that isn't the organization's root account as built into this app: the website may have been taken over");
+  if (!Array.isArray(pinnedRoots) || !pinnedRoots.length) problems.push("no root account is built into this app (pinnedRoots), so a taken-over website could name its own root: refused");
+  else if (!pinnedRoots.includes(rootAddress)) problems.push("that isn't the organization's root account as built into this app: the website may have been taken over");
   problems.push(...await rootStatus(client, rootAddress, rootRules));
   const list = await officialListOnLedger(client, rootAddress);
   if (!list) problems.push("the organization's root account hasn't published an official list on the ledger");
