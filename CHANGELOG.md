@@ -2,6 +2,15 @@
 
 Every fix here was found by a round of deliberate attacks against the code, run after the previous round's fixes. Holes are listed only after they're fixed, and each fix comes with a test that proves it.
 
+## Round 64 (December 2026): recipient codes, second pass
+
+5 ways to hide a made-up roster; all 5 got through before the fix and are blocked now (`test/attacks64.test.js`).
+
+- **One site, many spellings.** Writing one pantry as "Eastside Pantry", "eastside  pantry" or with an invisible character split its volume so no spelling spiked. The same trick on a contact's hash hid one person collecting many deliveries. Sites and contacts are now compared in one form. This also fixes a false alarm: one person at one site, spelled two ways, no longer looks like two sites.
+- **Brand-new site, huge first day.** With no normal day to compare against, a new site could claim any volume (the Feeding Our Future pattern). Sites with under 3 days of history are now held to a fixed cap.
+- **A new device for every handover.** Reporting a fresh device id each time hid an impossible pace. The hourly limit now also applies per site.
+- **Blank roster entries.** Codes with a blank site or contact are refused.
+
 ## Round 63 (December 2026): pallet codes, second pass
 
 7 ways to fake or hide a delivery; all 7 got through before the fix and are blocked now (`test/attacks63.test.js`).
