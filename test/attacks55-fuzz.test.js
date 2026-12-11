@@ -49,7 +49,8 @@ for (let run = 0; run < 300; run++) {
       check("pallets", dt == null || Math.abs(dt - time) <= 5 * 60e3, "drop with a phone clock far off accepted");
       dropped = true;
     }
-    if (r.ok && ev === "pickup") { check("pallets", !picked, "second pickup accepted"); check("pallets", dt == null || Math.abs(dt - time) <= 5 * 60e3, "pickup with a phone clock far off accepted"); picked = { site, time }; }
+    if (r.ok && ev === "pickup") { check("pallets", !picked, "second pickup accepted"); check("pallets", dt == null || Math.abs(dt - time) <= 5 * 60e3, "pickup with a phone clock far off accepted"); check("pallets", !!site.trim() && seal === "intact", "pickup with no site or a broken seal accepted"); picked = { site, time }; }
+    if (!r.ok && ev === "pickup" && r.reason === "seal_broken_at_pickup") { check("pallets", !picked && !!site.trim(), "broken-seal pickup recorded twice or without a site"); picked = { site, time }; }   // recorded but held (round 63)
   }
 }
 

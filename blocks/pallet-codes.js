@@ -4,14 +4,18 @@
    unknown code, bad supplier signature, drop-off without pickup, second pickup, second drop-off (even with identical
    contents, because a real second pallet has its own code), drop-off at the pickup site, drop-off timed before the
    pickup or faster than any real trip, drop-off anywhere but the signed destination, a phone clock that disagrees
-   with the server's, broken seal. Codes are compared in one form (trimmed, upper case, no spaces).
+   with the server's, broken seal (at pickup or drop-off), a pickup or drop-off with no site, any scan that isn't a pickup or a drop-off.
+   Codes are compared in one form (trimmed, upper case, no spaces, no invisible characters).
    Pure logic, no network: store the registry wherever you like and anchor scan events on the ledger if desired. */
 export function createRegistry() { return new Map(); }
-export const normCode = c => String(c || "").normalize("NFKC").trim().toUpperCase().replace(/\s+/g, "");
+/* Invisible characters (zero-width spaces, direction marks, soft hyphens, …) are removed before anything is compared,
+   so two codes or two site names that look the same to a person are the same to the check ("Trojan Source", 2021). */
+const INVISIBLE = /[\p{Cf}\p{Zl}\p{Zp}]/gu;
+export const normCode = c => String(c || "").normalize("NFKC").replace(INVISIBLE, "").trim().toUpperCase().replace(/\s+/g, "");
 /** What the supplier signs for each pallet. */
 export const palletPayload = p => JSON.stringify(p.destination != null ? [p.code, p.contents, p.weightKg, p.purchaseOrder, normSite(p.destination)] : [p.code, p.contents, p.weightKg, p.purchaseOrder]);
 /** Sites are compared in one form (lower case, single spaces), so "Shelter  A " and "shelter a" are the same place. */
-export const normSite = s => String(s || "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+export const normSite = s => String(s || "").normalize("NFKC").replace(INVISIBLE, "").trim().toLowerCase().replace(/\s+/g, " ");
 /** Supplier registers a pallet. verify(payload, signature, supplierPublicKey) is REQUIRED: an unsigned or
     wrongly signed pallet is refused, so a delivery partner can't invent its own pallets. */
 /* destination: where this pallet must end up. It's part of what the supplier signs, so nobody can change it later, and
@@ -32,18 +36,22 @@ export function scan(reg, code, event, { site, seal = "intact", time = Date.now(
   const p = reg.get(normCode(code));
   if (!p) return { ok: false, flag: true, reason: "unknown_code" };
   if (deviceTime != null && !(Math.abs(Number(deviceTime) - time) <= 5 * 60e3)) return { ok: false, flag: true, reason: "device_clock_mismatch" };
+  if (event !== "pickup" && event !== "drop") return { ok: false, flag: true, reason: "unknown_event" };   // only the two real scans count
   if (event === "pickup") {
     if (p.pickedUp != null) return { ok: false, flag: true, reason: "second_pickup" };
-    p.pickedUp = time; p.pickupSite = site || null; return { ok: true, flag: false, reason: "picked_up", supplier: p.supplier };
+    if (!normSite(site)) return { ok: false, flag: true, reason: "pickup_without_site" };   // otherwise a drop back at the depot can't be caught
+    p.pickedUp = time; p.pickupSite = normSite(site);
+    if (seal !== "intact") return { ok: false, flag: true, reason: "seal_broken_at_pickup", hold: true };   // tracked, but held for a person to look at
+    return { ok: true, flag: false, reason: "picked_up", supplier: p.supplier };
   }
   if (p.pickedUp == null) return { ok: false, flag: true, reason: "drop_without_pickup" };
   if (p.droppedAt) return { ok: false, flag: true, reason: "second_dropoff", firstSite: p.droppedAt };
-  if (!site) return { ok: false, flag: true, reason: "drop_without_site" };
+  if (!normSite(site)) return { ok: false, flag: true, reason: "drop_without_site" };
   if (time < p.pickedUp) return { ok: false, flag: true, reason: "drop_before_pickup" };
   if (p.pickupSite && normSite(site) === normSite(p.pickupSite)) return { ok: false, flag: true, reason: "dropped_where_picked_up" };
   if (p.destination && normSite(site) !== p.destination) return { ok: false, flag: true, reason: "wrong_destination", expected: p.destination };
   if (time - p.pickedUp < minTransitMs) return { ok: false, flag: true, reason: "too_fast" };
-  p.droppedAt = site;
+  p.droppedAt = normSite(site);
   if (seal !== "intact") return { ok: false, flag: true, reason: "seal_broken", hold: true };
   return { ok: true, flag: false, reason: "delivered" };
 }
