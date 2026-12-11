@@ -61,11 +61,11 @@ await attack("donor card", "Same person registers twice by writing the birth dat
 await attack("donor card", "Same person registers twice with a look-alike letter in the ID number (Cyrillic А)", async () =>
   (await card.saltedDonorId(SALT, { govIdNumber: "A1234567", birthDate: "1990-01-02" })) !== (await card.saltedDonorId(SALT, { govIdNumber: "А1234567", birthDate: "1990-01-02" })));
 await attack("donor card", "A 'refund' of minus $1,000 raises a $10 donor above the voting minimum", async () => {
-  const reg = card.createCardRegistry(); (card.registerCard(reg, "p1", { address: "rA", nftId: "N" }), card.addGift(reg, "p1", { usd: 10, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
+  const reg = card.createCardRegistry(); (card.registerCard(reg, "p1", { address: "rA", nftId: "N" }), card.addGift(reg, "p1", { usd: 10, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
   return card.applyChargeback(reg, "p1", -1000).eligible;
 });
 await attack("donor card", "Card revoked for fraud, then the same person simply registers a new card", async () => {
-  const reg = card.createCardRegistry(); (card.registerCard(reg, "p2", { address: "rA", nftId: "N" }), card.addGift(reg, "p2", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
+  const reg = card.createCardRegistry(); (card.registerCard(reg, "p2", { address: "rA", nftId: "N" }), card.addGift(reg, "p2", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
   const c = reg.get("p2"); c.revoked = true; c.reason = "fraud: stolen card used for donations";
   card.registerCard(reg, "p2", { address: "rB", nftId: "N2", totalUSD: 0 }); return true;
 });
@@ -154,9 +154,9 @@ await control("Approvals found even behind 60 incoming payments", async () => {
 await control("Same ID written as 'd-123 4567' and 'D1234567' → same donor", async () =>
   (await card.saltedDonorId(SALT, { govIdNumber: "d-123 4567", birthDate: "1990-01-02" })) === (await card.saltedDonorId(SALT, { govIdNumber: "D1234567", birthDate: "1990-01-02" })));
 await control("Lost wallet: card replaced after re-verification, person can still vote", async () => {
-  const reg = card.createCardRegistry(); (card.registerCard(reg, "p3", { address: "rA", nftId: "N" }), card.addGift(reg, "p3", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
+  const reg = card.createCardRegistry(); (card.registerCard(reg, "p3", { address: "rA", nftId: "N" }), card.addGift(reg, "p3", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
   const c = reg.get("p3"); c.revoked = true; c.reason = "wallet replaced by owner after re-verification";
-  return !!(card.registerCard(reg, "p3", { address: "rB", nftId: "N2" }), card.addGift(reg, "p3", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
+  return !!(card.registerCard(reg, "p3", { address: "rB", nftId: "N2" }), card.addGift(reg, "p3", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
 });
 await control("Three fresh USD feeds → their median", async () =>
   (await oracle.medianPrice(oracleLedger({ [P[0]]: entry(2.1), [P[1]]: entry(2.11), [P[2]]: entry(2.09) }, 2.1), "XRP", "USD", P.map(a => ({ account: a })), { approvedProviders: P })) === 2.1);

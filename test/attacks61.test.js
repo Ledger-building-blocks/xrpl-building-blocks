@@ -30,7 +30,7 @@ await timed("votes", "Vote clusters over 20,000 cards created within the same ho
 await timed("votes", "Tally of 200,000 votes", 3000, () => {
   const reg = card.createCardRegistry(), votes = [];
   for (let i = 0; i < 200000; i++) { const id = "d" + i; reg.set(id, { address: "r" + i, totalUSD: 500, gifts: [{ usd: 500, atMs: t0, method: "ledger", ref: id }], revoked: false, history: [] }); votes.push({ donorId: id, address: "r" + i, choice: "c" + (i % 7) }); }
-  card.tallyVotes(votes, new Set(votes.map(v => v.donorId)), reg); });
+  card.tallyVotes(votes, new Set(votes.map(v => v.donorId)), reg, { snapshotMs: Date.now() + 864e5 }); });
 await timed("toml", "A 2 MB toml file built to make the reader backtrack (long lines of quotes and equals signs)", 2000, () => {
   const evil = "[[ACCOUNTS]]\naddress = \"" + "\\\"=".repeat(300000) + "\n" + "a".repeat(500000) + " = " + "\"".repeat(200000);
   oa.verifyOfficialAddress(W(), { tomlText: evil, ledgerDomainHex: "", expectedDomain: "x.org" }); });

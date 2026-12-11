@@ -50,9 +50,14 @@ for (let run = 0; run < 300; run++) {
   const reg = card.createCardRegistry(), ids = ["a", "b", "c"]; for (const i of ids) card.registerCard(reg, i, { address: W(), nftId: "N" + i });
   const seen = new Set();
   for (let k = 0; k < 10; k++) {
-    const ref = pick(["T1", "t1", " T1 ", "T2", "ch_9", "CH_9", ""]), method = pick(["ledger", "card"]), key = method + ":" + ref.trim().toUpperCase();
+    // round 65 rules, modelled independently: invisible characters and spaces don't make a new reference; a ledger
+    // reference must be a 64-character hash (any case, no "0x"); card charge ids are case-sensitive
+    const H1 = "AB".repeat(32), H2 = "CD".repeat(32);
+    const ref = pick([H1, H1.toLowerCase(), " " + H1 + " ", "0x" + H1, H1 + "\u200B", H2, "T1", "ch_9", "CH_9", "ch_\u200B9", " ch_9", ""]), method = pick(["ledger", "card"]);
+    const bare = ref.replace(/[\s\u200B]/g, ""), valid = method === "ledger" ? /^[0-9a-f]{64}$/i.test(bare) : !!bare;
+    const key = method + ":" + (method === "ledger" ? bare.toUpperCase() : bare);
     let ok = true; try { card.addGift(reg, pick(ids), { usd: int(1, 500), atMs: Date.now() - 1, method, ref }); } catch (_) { ok = false; }
-    const should = !!ref.trim() && !seen.has(key);
+    const should = valid && !seen.has(key);
     check("gift refs", ok === should, `ref "${ref}" (${method}): recorded=${ok}, expected ${should}`);
     if (ok) seen.add(key);
   }

@@ -186,12 +186,12 @@ await attack("donor ID", "Same person signs up twice by spelling the name differ
   return a !== b;
 });
 await attack("voting", "Vote with a card after its wallet was replaced", async () => {
-  const reg = card.createCardRegistry(); (card.registerCard(reg, "ID1", { address: "rNEW", nftId: "N" }), card.addGift(reg, "ID1", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
-  return card.tallyVotes([{ donorId: "ID1", address: "rOLD", choice: "A" }], new Set(["ID1"]), reg).counted > 0;
+  const reg = card.createCardRegistry(); (card.registerCard(reg, "ID1", { address: "rNEW", nftId: "N" }), card.addGift(reg, "ID1", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
+  return card.tallyVotes([{ donorId: "ID1", address: "rOLD", choice: "A" }], new Set(["ID1"]), reg, { snapshotMs: Date.now() + 864e5 }).counted > 0;
 });
 await attack("voting", "Vote with an ID that wasn't eligible at the snapshot", async () => {
-  const reg = card.createCardRegistry(); (card.registerCard(reg, "ID2", { address: "rA", nftId: "N" }), card.addGift(reg, "ID2", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
-  return card.tallyVotes([{ donorId: "ID2", address: "rA", choice: "A" }], new Set(), reg).counted > 0;
+  const reg = card.createCardRegistry(); (card.registerCard(reg, "ID2", { address: "rA", nftId: "N" }), card.addGift(reg, "ID2", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
+  return card.tallyVotes([{ donorId: "ID2", address: "rA", choice: "A" }], new Set(), reg, { snapshotMs: Date.now() + 864e5 }).counted > 0;
 });
 
 /* ===================== gaming prices and the treasury ===================== */

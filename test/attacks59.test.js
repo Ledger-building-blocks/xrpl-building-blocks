@@ -23,9 +23,9 @@ await attack("codes", `A recipient contact is "__proto__" and gets 40 deliveries
   const s = rc.createStore(); for (let i = 0; i < 40; i++) rc.issueCode(s, "q" + i, { nowMs: t0 + i * 600e3, to: "__proto__", site: "S" });
   return !rc.flags(s, { nowMs: t0 + 2 * 86400e3 }).some(f => f.reason === "one_contact_many_deliveries"); });
 
-const reg = card.createCardRegistry(), vote = (choice) => { const id = "v" + Math.random(), a = W(); card.registerCard(reg, id, { address: a, nftId: "N" }); card.addGift(reg, id, { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: id }); return { donorId: id, address: a, choice }; };
+const reg = card.createCardRegistry(), vote = (choice) => { const id = "v" + Math.random(), a = W(); card.registerCard(reg, id, { address: a, nftId: "N" }); card.addGift(reg, id, { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }); return { donorId: id, address: a, choice }; };
 for (const m of MAGIC) await attack("votes", `Voters choose "${m}" (no ballot passed): the results must still be plain numbers for every real choice`, async () => {
-  const vs = [vote("Org A"), vote("Org A"), vote(m), vote(m), vote("Org B")], r = card.tallyVotes(vs, new Set(vs.map(v => v.donorId)), reg);
+  const vs = [vote("Org A"), vote("Org A"), vote(m), vote(m), vote("Org B")], r = card.tallyVotes(vs, new Set(vs.map(v => v.donorId)), reg, { snapshotMs: Date.now() + 864e5 });
   const tot = r.totals || r.results || r; return !(tot["Org A"] === 2 && tot["Org B"] === 1 && Object.values(tot).every(n => typeof n === "number")); });
 for (const m of MAGIC) await attack("regions", `A keyholder's region is "${m}": three keys in one region must still be flagged`, async () => {
   const k = [{ address: W(), region: m }, ...[1, 2, 3].map(() => ({ address: W(), region: "Gulf Coast" }))]; return !bm.checkRegions(k, 2).some(p => /Gulf Coast/.test(JSON.stringify(p))); });

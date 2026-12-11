@@ -190,7 +190,7 @@ await t("donor card rules: one card per person, replacement, chargebacks, revoca
   await assert.rejects(card.saltedDonorId("short", {}));
   const reg = card.createCardRegistry();
   const k1 = await card.mintCard(c, iss, w1, { t: "card", tot: 400 });
-  (card.registerCard(reg, idA, { address: w1.address, nftId: k1.nftId }), card.addGift(reg, idA, { usd: 400, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
+  (card.registerCard(reg, idA, { address: w1.address, nftId: k1.nftId }), card.addGift(reg, idA, { usd: 400, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
   assert.throws(() => card.registerCard(reg, idA, { address: W().address, nftId: "X" }), /already has an active card/);
   const kyc = W().address, orig = c.request.bind(c);
   await assert.rejects(card.replaceCard(c, iss, reg, idA, w2, {}, { kycIssuer: kyc }), /re-verified/);   // no credential for the new wallet yet
@@ -201,17 +201,17 @@ await t("donor card rules: one card per person, replacement, chargebacks, revoca
   assert.equal(reg.get(idA).address, w2.address); assert.equal(reg.get(idA).totalUSD, 400);
   assert.deepEqual(card.applyChargeback(reg, idA, 200), { totalUSD: 200, eligible: false });
   const idB = await card.saltedDonorId(salt, { legalName: "Bo", birthDate: "1980-02-02", govIdLast4: "9" });
-  const wB = W(); const kB = await card.mintCard(c, iss, wB, { t: "card" }); (card.registerCard(reg, idB, { address: wB.address, nftId: kB.nftId }), card.addGift(reg, idB, { usd: 900, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() }));
+  const wB = W(); const kB = await card.mintCard(c, iss, wB, { t: "card" }); (card.registerCard(reg, idB, { address: wB.address, nftId: kB.nftId }), card.addGift(reg, idB, { usd: 900, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
   const snap = new Set([idA, idB]);
   const votes = [{ donorId: idA, address: w1.address, choice: "A" }, { donorId: idA, address: w2.address, choice: "B" }, { donorId: idB, address: wB.address, choice: "A" }, { donorId: "ghost", address: "rG", choice: "A" }];
-  let res = card.tallyVotes(votes, snap, reg);   // the $200 refund dropped idA below the $250 minimum: no vote
+  let res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() + 864e5 });   // the $200 refund dropped idA below the $250 minimum: no vote
   assert.deepEqual(res.totals, { A: 1 }); assert.equal(res.rejected.length, 3);
-  card.addGift(reg, idA, { usd: 250, atMs: Date.now() - 1, method: "ledger", ref: "g" + Math.random() });   // a new $250 gift puts idA back above the minimum
-  res = card.tallyVotes(votes, snap, reg);
+  card.addGift(reg, idA, { usd: 250, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") });   // a new $250 gift puts idA back above the minimum
+  res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() + 864e5 });
   assert.deepEqual(res.totals, { B: 1, A: 1 }); assert.equal(res.rejected.length, 2);
   await assert.rejects(card.revokeWithReason(c, iss, reg, idB, {}), /reason/);
   await card.revokeWithReason(c, iss, reg, idB, { reason: "stolen card used for chargeback fraud" });
-  res = card.tallyVotes(votes, snap, reg); assert.deepEqual(res.totals, { B: 1 });
+  res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() + 864e5 }); assert.deepEqual(res.totals, { B: 1 });
 });
 await t("board succession: weighted list survives 3 lost members, recovery keys alone can't sign, heartbeats", async () => {
   assert.deepEqual(board.auditLayout(), []);
