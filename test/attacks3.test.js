@@ -52,12 +52,12 @@ await attack("gatekeeper", "Accomplices SEND vote memos to real board members' a
 });
 await control("Real board members vote from their own accounts → counted", async () => {
   const c2 = ledger(); c2.lists[tr] = c.lists[tr];
-  for (const [i, m] of realBoard.slice(0, 4).entries()) c2.txs[m] = [{ hash: "V" + i, tx_json: { TransactionType: "AccountSet", Account: m, Memos: vmemo(prop.id, 1), date: 100 + i }, meta: { TransactionResult: "tesSUCCESS" } }];
+  for (const [i, m] of realBoard.slice(0, 4).entries()) c2.txs[m] = [{ hash: "V" + i, tx_json: { TransactionType: "AccountSet", Account: m, Memos: vmemo(prop.id, 1), date: Math.floor(t0 / 1000) - 946684800 + 3600 + i }, meta: { TransactionResult: "tesSUCCESS" } }];
   const votes = await gov.votesFromLedger(c2, realBoard, prop.id);
   return votes.length === 4 && (await gov.gateCheck(gov.withProposal(pay, prop), prop, votes, await gov.boardFromLedger(c2, tr), { ...H(), postedAtMs: t0 })).ok;
 });
 await control("A member's NO after a YES wins (latest vote counts)", async () => {
-  const votes = [...realBoard.slice(0, 4).map((m, i) => ({ member: m, proposalId: prop.id, approve: true, atMs: 1 + i })), { member: realBoard[0], proposalId: prop.id, approve: false, atMs: 99 }];
+  const votes = [...realBoard.slice(0, 4).map((m, i) => ({ member: m, proposalId: prop.id, approve: true, atMs: t0 + 3600e3 + i })), { member: realBoard[0], proposalId: prop.id, approve: false, atMs: t0 + 7200e3 }];
   const r = await gov.gateCheck(gov.withProposal(pay, prop), prop, votes, realBoard, { ...H(), postedAtMs: t0 });
   return !r.ok && /3 of 4/.test(r.reasons.join());
 });
