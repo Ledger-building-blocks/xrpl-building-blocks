@@ -183,10 +183,10 @@ await t("treasury v2: trigger needs the future ledger and 4 of 7 board shares; a
   assert.equal(trig.maxPrice(2), 2.02);
 });
 await t("donor card rules: one card per person, replacement, chargebacks, revocation reasons, vote tally", async () => {
-  const c = fakeClient(), iss = W(), w1 = W(), w2 = W(), salt = "s".repeat(40);
+  const c = fakeClient(), iss = W(), w1 = W(), w2 = W(), salt = "9f3c2a7e1b5d8046ac0f9e2d7b1c3a5e8f60d4b2";
   const idA = await card.saltedDonorId(salt, { legalName: "Ann  Lee", birthDate: "1990-01-01", govIdLast4: "1234" });
   assert.equal(idA, await card.saltedDonorId(salt, { legalName: "ann lee", birthDate: "1990-01-01", govIdLast4: "1234" }));
-  assert.notEqual(idA, await card.saltedDonorId("t".repeat(40), { legalName: "ann lee", birthDate: "1990-01-01", govIdLast4: "1234" }));
+  assert.notEqual(idA, await card.saltedDonorId("1a7f9c3e5b2d0846fe0a9c2d7e1b3f5a8c60d4e2", { legalName: "ann lee", birthDate: "1990-01-01", govIdLast4: "1234" }));
   await assert.rejects(card.saltedDonorId("short", {}));
   const reg = card.createCardRegistry();
   const k1 = await card.mintCard(c, iss, w1, { t: "card", tot: 400 });

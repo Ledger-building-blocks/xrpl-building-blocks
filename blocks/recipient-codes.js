@@ -12,8 +12,8 @@
      one contact receiving codes for many deliveries, one device (or one site, whatever devices it uses) confirming faster than real handovers allow, a brand-new site
      claiming a big volume, the same
      recipient at several sites in a day, and a site whose daily count suddenly jumps far above its own normal
-   `to` is the recipient's contact (phone) as a salted hash, never the number itself; `site` is where it's handed over.
-   The store is a plain object; keep it in your database. */
+   `to` is the recipient's contact (phone); the store only ever keeps a keyed tag of it. `site` is where it's handed over.
+   The store is a plain object; keep it in your database, and keep its secret somewhere else (see contact privacy below). */
 const C = globalThis.crypto;
 const secureInt = (lo, hi) => { const r = new Uint32Array(1), span = hi - lo, lim = Math.floor(0x100000000 / span) * span; do C.getRandomValues(r); while (r[0] >= lim); return lo + (r[0] % span); };
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -23,12 +23,51 @@ export const MAX_TRIES = 5, CODE_TTL_MS = 72 * 3600e3, LOCKOUT_FLAG = { perDay: 
 const INVISIBLE = /[\p{Cf}\p{Zl}\p{Zp}]/gu;
 export const normSite = x => String(x ?? "").normalize("NFKC").replace(INVISIBLE, "").trim().toLowerCase().replace(/\s+/g, " ");
 export const normContact = x => String(x ?? "").normalize("NFKC").replace(INVISIBLE, "").replace(/\s+/g, "").toLowerCase();
-export function createStore() { const k = new Uint8Array(32); C.getRandomValues(k); return { secret: hex(k), codes: new Map(), lockouts: [], confirmed: [] }; }
+/* ---- contact privacy ----
+   A phone number has few possibilities (about 10 billion in the US), so a plain hash of it can be reversed by trying
+   them all. The store therefore never keeps a contact as given: it keeps a tag keyed with the store's secret (HMAC),
+   and the secret is hidden from JSON.stringify(store), so saving the store as-is doesn't save the key next to the
+   data. Keep the secret apart from the database (an environment variable or a key vault) and pass it back with
+   createStore({ secret }) after a restart. contactTag(store, phone) gives the same tag, to look up a flagged contact. */
+const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function sha256(msg) {   // small synchronous SHA-256 (Uint8Array in, Uint8Array out), so issueCode can stay synchronous
+  const l = msg.length, n = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(n); m.set(msg); m[l] = 0x80;
+  const dv = new DataView(m.buffer); dv.setUint32(n - 4, l * 8 >>> 0); dv.setUint32(n - 8, Math.floor(l / 0x20000000));
+  const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]), w = new Uint32Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let o = 0; o < n; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) w[i] = (w[i-16] + (r(w[i-15],7) ^ r(w[i-15],18) ^ (w[i-15] >>> 3)) + w[i-7] + (r(w[i-2],17) ^ r(w[i-2],19) ^ (w[i-2] >>> 10))) >>> 0;
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) { const t1 = (h + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0, t2 = ((r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0; }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  const out = new Uint8Array(32), ov = new DataView(out.buffer); for (let i = 0; i < 8; i++) ov.setUint32(i * 4, H[i]); return out;
+}
+function hmac(keyHex, text) {
+  let key = Uint8Array.from(keyHex.match(/../g).map(x => parseInt(x, 16))); if (key.length > 64) key = sha256(key);
+  const k = new Uint8Array(64); k.set(key); const enc = new TextEncoder().encode(text);
+  const ip = new Uint8Array(64 + enc.length), op = new Uint8Array(96);
+  for (let i = 0; i < 64; i++) { ip[i] = k[i] ^ 0x36; op[i] = k[i] ^ 0x5c; } ip.set(enc, 64); op.set(sha256(ip), 64);
+  return hex(sha256(op));
+}
+/** The keyed tag the store keeps for a contact (same normalization as everywhere else). */
+export const contactTag = (store, contact) => "ct:" + hmac(store.secret, "contact|" + normContact(contact)).slice(0, 32);
+/** A secret must be long AND varied: "aaaa…" or "1234…" is refused. */
+export function strongSecret(s) { s = String(s || ""); return /^[0-9a-fA-F]{64,}$/.test(s) && new Set(s.toLowerCase()).size >= 10; }
+export function createStore({ secret } = {}) {
+  if (secret == null) { const k = new Uint8Array(32); C.getRandomValues(k); secret = hex(k); }
+  if (!strongSecret(secret)) throw new Error("the store secret must be at least 64 random hex characters");
+  const store = { codes: new Map(), lockouts: [], confirmed: [] };
+  Object.defineProperty(store, "secret", { value: secret.toLowerCase(), enumerable: false });   // not written out by JSON.stringify / spread
+  return store;
+}
 /** Make the code for one delivery. Send `code` to the RECIPIENT only (never to the driver). */
 export function issueCode(store, deliveryId, { nowMs = Date.now(), ttlMs = CODE_TTL_MS, digits = 6, to, site } = {}) {
   if (!deliveryId) throw new Error("issueCode needs the delivery id");
   to = normContact(to); site = normSite(site);
-  if (!to || !site) throw new Error("issueCode needs the recipient's contact (salted hash) and the handover site, so fabricated rosters can be spotted");
+  if (!to || !site) throw new Error("issueCode needs the recipient's contact and the handover site, so fabricated rosters can be spotted");
+  to = contactTag(store, to);   // never keep the contact itself, or an unkeyed hash of it
   if (store.codes.has(deliveryId)) throw new Error("this delivery already has a code");
   if (!(Number.isInteger(digits) && digits >= 6 && digits <= 9)) throw new Error("codes are 6 to 9 digits");
   if (!(ttlMs > 0 && ttlMs <= CODE_TTL_MS)) throw new Error(`codes expire within ${CODE_TTL_MS / 3600e3} hours`);

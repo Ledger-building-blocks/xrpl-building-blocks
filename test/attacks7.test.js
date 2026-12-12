@@ -55,7 +55,7 @@ await attack("delivery", "Bury the verifiers' approvals under 60 tiny incoming p
 });
 
 /* =================== 2. donor cards =================== */
-const SALT = "s".repeat(40);
+const SALT = "9f3c2a7e1b5d8046ac0f9e2d7b1c3a5e8f60d4b2";
 await attack("donor card", "Same person registers twice by writing the birth date differently (1990-01-02 vs 01/02/1990)", async () =>
   (await card.saltedDonorId(SALT, { govIdNumber: "D1234567", birthDate: "1990-01-02" })) !== (await card.saltedDonorId(SALT, { govIdNumber: "D1234567", birthDate: "01/02/1990" })));
 await attack("donor card", "Same person registers twice with a look-alike letter in the ID number (Cyrillic А)", async () =>

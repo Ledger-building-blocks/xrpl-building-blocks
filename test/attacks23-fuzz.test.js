@@ -26,7 +26,7 @@ for (let run = 0; run < 3000; run++) {
   }
 }
 /* 2. donor IDs: harmless spellings of one person → one ID; look-alike characters → refused (never a second ID) */
-const SALT = "s".repeat(40);
+const SALT = "9f3c2a7e1b5d8046ac0f9e2d7b1c3a5e8f60d4b2";
 for (let run = 0; run < 400; run++) {
   const id = "D" + String(Math.floor(rnd() * 1e7)).padStart(7, "0"), bd = "19" + (50 + Math.floor(rnd() * 49)) + "-0" + (1 + Math.floor(rnd() * 9)) + "-1" + Math.floor(rnd() * 9);
   const base = await card.saltedDonorId(SALT, { govIdNumber: id, birthDate: bd });

@@ -180,7 +180,7 @@ await attack("payout", "Bind a presigned payout to a proof that doesn't exist", 
 
 /* ===================== gaming votes and identity ===================== */
 await attack("donor ID", "Same person signs up twice by spelling the name differently (Ann / Anne)", async () => {
-  const salt = "s".repeat(40);
+  const salt = "9f3c2a7e1b5d8046ac0f9e2d7b1c3a5e8f60d4b2";
   const base = { birthDate: "1990-01-01", govIdLast4: "1234", govIdNumber: "D123-4567-8901" };
   const a = await card.saltedDonorId(salt, { ...base, legalName: "Ann Lee" }), b = await card.saltedDonorId(salt, { ...base, legalName: "Anne Lee" });
   return a !== b;
@@ -240,7 +240,7 @@ await control("Fresh price feed reads fine", async () => { const c = fakeLedger(
 await control("Treasury round verified against the real committed ledger", async () => { const round = await trig.commitRound(1000, { ...trig.ROUND_DEFAULTS, delayLedgers: [5, 5] }, 1e6); const c = fakeLedger();
   const real = (await c.request({ command: "ledger", ledger_index: round.targetLedger })).result.ledger_hash; const open = await trig.openRound({ commit: round.commit, targetLedger: round.targetLedger, shares: round.shares.slice(0, 4), ledgerHash: real, inflow30d: 1e6 });
   return (await trig.verifyRoundOnLedger(withCommit(c, round), { publisher: PUB, commit: round.commit, targetLedger: round.targetLedger, secretHex: open.secretHex, ledgerHash: real, inflow30d: 1e6, amount: open.amount, commitTxHash: "COMMIT" }, { ...trig.ROUND_DEFAULTS, delayLedgers: [5, 5] })).ok; });
-await control("Same person, same ID, different name spelling → same donor ID", async () => { const salt = "s".repeat(40), b = { birthDate: "1990-01-01", govIdNumber: "D123-4567-8901" }; return (await card.saltedDonorId(salt, { ...b, legalName: "Ann Lee" })) === (await card.saltedDonorId(salt, { ...b, legalName: "Anne Lee" })); });
+await control("Same person, same ID, different name spelling → same donor ID", async () => { const salt = "9f3c2a7e1b5d8046ac0f9e2d7b1c3a5e8f60d4b2", b = { birthDate: "1990-01-01", govIdNumber: "D123-4567-8901" }; return (await card.saltedDonorId(salt, { ...b, legalName: "Ann Lee" })) === (await card.saltedDonorId(salt, { ...b, legalName: "Anne Lee" })); });
 const broken = controls.filter(c => !c.ok);
 console.log(`${controls.length} honest checks: ${controls.length - broken.length} work, ${broken.length} broken`);
 if (broken.length) process.exitCode = 1;
