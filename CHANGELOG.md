@@ -2,6 +2,14 @@
 
 Every fix here was found by a round of deliberate attacks against the code, run after the previous round's fixes. Holes are listed only after they're fixed, and each fix comes with a test that proves it.
 
+## Round 72 (December 2026): booby-trapped text (Ledger Watch)
+
+Ledger Watch only: 4 attempts to slip web code into the report through text that comes from the ledger or the server; 3 got through before the fix and all are blocked now. Details are in the [Ledger Watch change log](https://github.com/Ledger-watch/ledger-watch/blob/main/CHANGELOG.md).
+
+## Round 71 (December 2026): framing an honest organization (Ledger Watch)
+
+Ledger Watch only: anyone can send money to any wallet, so a stranger could make an honest organization look suspicious. All 4 framing attacks got through before the fix and are blocked now. Details are in the [Ledger Watch change log](https://github.com/Ledger-watch/ledger-watch/blob/main/CHANGELOG.md).
+
 ## Round 70 (December 2026): unscrambling contacts and IDs
 
 5 attacks on the privacy of the people these tools serve; all 5 got through before the fix and are blocked now (`test/attacks70.test.js`).
