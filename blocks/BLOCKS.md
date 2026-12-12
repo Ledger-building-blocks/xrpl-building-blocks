@@ -18,6 +18,7 @@ Each file here is a standalone building block. To use one, copy that file into y
 | `treasury-triggers.js` | Treasury buys nobody can predict, not even the board: the trigger comes from a secret split 3 of 5 among board members plus a future ledger hash, and anyone can verify it afterward. Also random order splits, price caps, and a provably fair random pick for choosing audit sites. | none (pure logic) |
 | `pallet-codes.js` | Single-use supplier-signed pallet codes. Flags unknown codes, a second pickup, a drop-off with no pickup, a second drop-off, a drop-off away from the signed destination, a phone clock that disagrees with the server, and broken seals. | none (pure logic) |
 | `recipient-codes.js` | Server side of the recipient's one-time code: secure codes, 5 tries then locked, one use per delivery, expiry, flags drivers who lock out many deliveries, and a keyed tag for the on-ledger proof. | none (pure logic) |
+| `ledger-quorum.js` | Don't trust one server: ask two or more independent XRPL servers the same question, pinned to the same validated ledger, and stop if they disagree. Drop-in replacement for a client. |
 
 ## Quick example
 

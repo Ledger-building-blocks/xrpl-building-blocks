@@ -21,6 +21,8 @@ Each add-on also lives in its own repository with just its files and its own tes
 | Gift split | A gift and its whole split settle as one all-or-nothing Batch; pay in XRP, receive a stablecoin | [xrpl-gift-split](https://github.com/Ledger-building-blocks/xrpl-gift-split) |
 | Official addresses | Stops a hacked or look-alike website from swapping in a thief's address | [xrpl-official-addresses](https://github.com/Ledger-building-blocks/xrpl-official-addresses) |
 
+**Underneath all of them:** `blocks/ledger-quorum.js` lets any add-on read the ledger through two or more independent servers, so one hacked or lying server can't fool it.
+
 The companion watchdog, [Ledger Watch](https://github.com/Ledger-watch/ledger-watch), reads the ledger and flags patterns worth a closer look.
 
 This repository holds all of them together, with the full test suite, because many attacks cross more than one block.
@@ -36,7 +38,7 @@ This repository holds all of them together, with the full test suite, because ma
 
 ## How it's been tested
 
-68 rounds of attacks, each run after the previous round's fixes, each round copying real incidents where we could (Bybit, Ronin, Multichain, Nomad, Beanstalk, Radiant, DNS hijacks, address poisoning, the XRPL Batch amendment bug, aid diversion and fabricated-roster fraud cases, and many more). Today the suite runs **653 attacks, all blocked**, plus **158 checks that honest use still works**. It also includes:
+69 rounds of attacks, each run after the previous round's fixes, each round copying real incidents where we could (Bybit, Ronin, Multichain, Nomad, Beanstalk, Radiant, DNS hijacks, address poisoning, the XRPL Batch amendment bug, aid diversion and fabricated-roster fraud cases, and many more). Today the suite runs **657 attacks, all blocked**, plus **162 checks that honest use still works**. It also includes:
 
 - **Random-input stress tests** (fuzzing) on every block.
 - **Mutation testing:** every safety check was switched off one at a time to prove some test notices.
