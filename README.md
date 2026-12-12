@@ -1,5 +1,7 @@
 # XRPL Building Blocks
 
+[![tests](https://github.com/Ledger-building-blocks/xrpl-building-blocks/actions/workflows/test.yml/badge.svg)](https://github.com/Ledger-building-blocks/xrpl-building-blocks/actions/workflows/test.yml)
+
 Open, attack-tested building blocks for putting real-world money flows on the XRP Ledger, so anyone can follow a dollar from the person who gave it to the place it was spent.
 
 ## Why this exists
@@ -31,7 +33,7 @@ This repository holds all of them together, with the full test suite, because ma
 
 - `blocks/`: every block (see `blocks/BLOCKS.md` for a one-line description of each). Each file is standalone: copy it into your project. The only dependency is `xrpl` (tested with 5.4.0).
 - `test/`: the full suite. `npm test` runs it all.
-- `test/testnet-runner.html`: runs the blocks against the **real XRP Ledger Testnet** in a browser, with a link to every transaction on the explorer.
+- `test/testnet-runner.html`: runs the blocks against the **real XRP Ledger Testnet** in a browser, with a link to every transaction on the explorer. **[Open it live](https://ledger-building-blocks.github.io/xrpl-building-blocks/test/testnet-runner.html).**
 - `docs/threat-model.md`: every what-if we planned for, and a table of every attack round and what it fixed.
 - `docs/board-succession.md`: a playbook for replacing board members and recovering keys.
 - `proposals/proof-escrow.md`: the proof-escrow pattern written up for the XRPL community.
