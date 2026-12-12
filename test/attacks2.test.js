@@ -101,7 +101,7 @@ await attack("proof escrow", "Org re-uses an approved release key: second escrow
 await attack("proof escrow", "Bury the real proof under 500 junk NFTs so checkers stop reading before they find it (and maybe find a fake first)", async () => {
   const c = ledger(), org = W();
   for (let i = 0; i < 500; i++) c.nfts[org.address] = [...(c.nfts[org.address] || []), { NFTokenID: "J" + i, NFTokenTaxon: 1, URI: "" }];
-  const rec = await pod.buildProofRecord({ deliveryId: "D-77", profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }] }); rec.code = "1";
+  const rec = await pod.buildProofRecord({ deliveryId: "D-77", profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true }); rec.code = "1";
   c.nfts[org.address].push({ NFTokenID: "REAL", NFTokenTaxon: pod.TAXON_PROOF, URI: xrpl.convertStringToHex(JSON.stringify(rec)), Issuer: org.address });
   const r = await pe.checkDelivery(c, { deliveryId: "D-77", proofIssuer: org.address, minValue: 5, confirm: async x => x.code === "1" });
   return !r.ok;   // got through = a real delivery couldn't be paid (denial of service)

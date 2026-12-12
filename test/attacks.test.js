@@ -130,7 +130,7 @@ async function escrowSetup(c) {
 }
 await attack("proof escrow", "The paying org mints its own proof and simply writes 'confirmed by outsider' into it", async () => {
   const c = fakeLedger(), { org } = await escrowSetup(c);
-  const rec = await pod.buildProofRecord({ deliveryId: "D-9", profile: "bulk", goods: "water", value: 5, confirmations: [{ type: "recipient_code" }] });   // nobody actually confirmed
+  const rec = await pod.buildProofRecord({ deliveryId: "D-9", profile: "bulk", goods: "water", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true });   // nobody actually confirmed
   await pod.mintProof(c, org, rec);
   // the verifier checks the recipient's code against the secret only it and the recipient hold
   const secret = "482913", confirm = async rec => rec.code === secret;
@@ -231,7 +231,7 @@ await control("Official address listed by the root account, the toml and the Dom
     : q.account === root && q.command === "account_tx" && q.forward ? { result: { transactions: [{ tx_json: { TransactionType: "Payment", Destination: root, date: Math.floor(Date.now() / 1000) - 946684800 - 400 * 86400 } }] } }
     : base(q);
   return (await official.verifyAgainstRoot(c, real, { rootAddress: root, pinnedRoots: [root], tomlText: `[[ACCOUNTS]]\naddress = "${real}"\n`, ledgerDomainHex: Buffer.from("example.org").toString("hex"), expectedDomain: "example.org" })).ok; });
-await control("Real delivery: the verifier's own code check passes", async () => { const c = fakeLedger(), org = W(); const rec = await pod.buildProofRecord({ deliveryId: "D-1", profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }] }); rec.code = "482913"; await pod.mintProof(c, org, rec);
+await control("Real delivery: the verifier's own code check passes", async () => { const c = fakeLedger(), org = W(); const rec = await pod.buildProofRecord({ deliveryId: "D-1", profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true }); rec.code = "482913"; await pod.mintProof(c, org, rec);
   return (await pe.checkDelivery(c, { deliveryId: "D-1", proofIssuer: org.address, minValue: 5, confirm: async r => r.code === "482913" })).ok; });
 await control("Honest 2-of-3 release despite one garbage share", async () => { const c = fakeLedger(), a = await escrowSetup(c);
   await pe.attest(c, a.vs[0], { owner: a.lock.owner, sequence: a.lock.sequence, share: { x: 1, y: "ZZ" }, proofNft: "X", condition: a.d.condition }); await pe.attest(c, a.vs[1], { owner: a.lock.owner, sequence: a.lock.sequence, share: a.d.shares[1], proofNft: "X", condition: a.d.condition }); await pe.attest(c, a.vs[2], { owner: a.lock.owner, sequence: a.lock.sequence, share: a.d.shares[2], proofNft: "X", condition: a.d.condition });

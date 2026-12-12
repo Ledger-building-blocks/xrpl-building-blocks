@@ -61,7 +61,7 @@ await t("proof record: self-reported without outside confirmation, fits in URI",
   const photo = new TextEncoder().encode("photo bytes");
   const self = await pod.buildProofRecord({ profile: "bulk", goods: "water", value: 1360, photoBytes: photo });
   assert.equal(self.s, 1);
-  const ok = await pod.buildProofRecord({ profile: "bulk", goods: "water", value: 1360, photoBytes: photo, confirmations: [{ type: "site_lead_code" }] });
+  const ok = await pod.buildProofRecord({ profile: "bulk", goods: "water", value: 1360, photoBytes: photo, confirmations: [{ type: "site_lead_code" }], verifyConfirmation: () => true });
   assert.equal(ok.s, 0); assert.ok(pod.recordToUri(ok).length <= 512);
   assert.ok(await pod.verifyPhoto(ok, photo)); assert.ok(!(await pod.verifyPhoto(ok, new TextEncoder().encode("other"))));
   const c = fakeClient(); const m = await pod.mintProof(c, W(), ok); assert.equal(m.selfReported, false);
@@ -111,7 +111,7 @@ await t("price oracle: publish, read back, value, dip protection", async () => {
 await t("dex: quote from the book, pay XRP receive token", async () => {
   const c = fakeClient();
   assert.deepEqual(await dex.quote(c, { token: { currency: "USD", issuer: W().address }, maxXrp: 25 }), { tokenOut: 50, filled: true });
-  const r = await dex.payXrpReceiveToken(c, W(), { destination: W().address, amountOut: { currency: "USD", issuer: W().address, value: "20" }, maxXrp: 10 });
+  const r = await dex.payXrpReceiveToken(c, W(), { destination: W().address, amountOut: { currency: "USD", issuer: W().address, value: "20" }, maxXrp: 10, quotedXrp: 10 });
   assert.ok(r.hash);
 });
 await t("treasury triggers: commit-reveal verifies, splits add up, fair pick is deterministic", async () => {
@@ -144,7 +144,7 @@ await t("proof escrow: 3 of 5 independent verifiers release; no proof, self-repo
   const selfRec = await pod.buildProofRecord({ deliveryId: "D-77", profile: "bulk", goods: "water", value: 1360 });
   await pod.mintProof(c, org, selfRec);
   assert.match((await pe.checkDelivery(c, { deliveryId: "D-77", proofIssuer: org.address, confirm: async () => true })).reason, /self-reported/);
-  const goodRec = await pod.buildProofRecord({ deliveryId: "D-78", profile: "bulk", goods: "water", value: 1360, confirmations: [{ type: "site_lead_code" }] });
+  const goodRec = await pod.buildProofRecord({ deliveryId: "D-78", profile: "bulk", goods: "water", value: 1360, confirmations: [{ type: "site_lead_code" }], verifyConfirmation: () => true });
   await pod.mintProof(c, org, goodRec);
   const chk = await pe.checkDelivery(c, { deliveryId: "D-78", proofIssuer: org.address, minValue: 1360, confirm: async r => r.id === "D-78" }); assert.equal(chk.ok, true);
   // forged share from a verifier → rebuild fails, nothing released
