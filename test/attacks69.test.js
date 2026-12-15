@@ -29,7 +29,7 @@ function server({ list = [real], validated = 100, lie = null, txResult = "tesSUC
     throw new Error("unexpected " + q.command); };
   return { async request(q) { let r = ans(q); if (lie) r = lie(q, r); return { result: r }; },
     async autofill(t) { return t; },
-    async submitAndWait() { return { result: { hash: "T1", validated: true, meta: { TransactionResult: "tesSUCCESS" } } }; } };
+    async submitAndWait() { return { result: { hash: "A1".repeat(32), validated: true, meta: { TransactionResult: "tesSUCCESS" } } }; } };
 }
 const liar = () => server({ list: [real, thief] });   // claims the organization's root published the thief's address
 const pick = (...servers) => (typeof lq.quorumClient === "function" ? lq.quorumClient(servers) : servers[0]);   // before this round, apps used one server

@@ -2,6 +2,18 @@
 
 Every fix here was found by a round of deliberate attacks against the code, run after the previous round's fixes. Holes are listed only after they're fixed, and each fix comes with a test that proves it.
 
+## Round 78 (December 2026): the lying-server guard, used more widely
+
+`blocks/ledger-quorum.js` was put to work in more add-ons and attacked again. 20 attacks; 2 got through before the fix, and 1 honest case was wrongly refused.
+
+| What was tried | Got through before the fix | What blocks it now |
+|---|---|---|
+| The same server given twice, or two connections to one address, passed off as two servers | Yes | Repeated servers and repeated addresses are refused |
+| Two honest servers on different software versions | Wrongly refused (which pushes people to turn the guard off) | Questions about a server itself are answered by every server and checked for the same network only |
+| Hidden, invented or changed records; a server that is down, behind or on another network; a payment one server denies | No | Unchanged: reads are pinned to one validated ledger and must match |
+
+Also: a result with no real transaction hash can't be confirmed and is refused, each submit keeps its own expected result (two at once can't mix), and the guard passes `connect()` and `disconnect()` through to every server.
+
 ## Round 77 (December 2026): future XRPL changes
 
 The XRP Ledger keeps adding features through amendments (vaults and lending are next). A check written against today's list of ledger objects silently ignores tomorrow's. 5 attacks; 4 got through before the fix and all are blocked now (`test/attacks77.test.js`).
