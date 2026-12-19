@@ -24,7 +24,7 @@ for (let i = 0; i < 4000; i++) {
       if (/^\[\[.*\]\]$/.test(l)) { tbl = l === "[[ACCOUNTS]]" ? {} : null; if (tbl) ents.push(tbl); continue; }
       const m = l.match(/^(\w+)\s*=\s*"([^"]*)"/); if (m && tbl) tbl[m[1].toLowerCase()] = m[2]; }
     for (const e of ents) if (e.address && (!e.network || e.network.toLowerCase() === "main")) listedMain.add(e.address); }
-  const dom = pick(["example.org", "Example.org", "example.org.", "example.org\u0000", "exаmple.org", "evil.example", ""]);
+  const dom = pick(["example.org", "XRPL Building Blocks.org", "example.org.", "example.org\u0000", "relіefchain.org", "evil.example", ""]);
   const r = official.verifyOfficialAddress(who, { tomlText: lines.join(pick(["\n", "\r\n"])), ledgerDomainHex: hex(dom), expectedDomain: "example.org" });
   if (r.ok && !listedMain.has(who)) hole("address accepted that the file doesn't list for mainnet", lines);
   if (r.ok && dom.toLowerCase() !== "example.org") hole("address accepted with the wrong ledger Domain: " + JSON.stringify(dom), dom);

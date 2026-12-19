@@ -36,7 +36,7 @@ await attack("batch", "An extra payout to a thief is added", async () => cos([..
 await attack("batch", "The reserve payout is left out (its 3% stays with whoever runs the batch)", async () => cos([gift(), pay(ops, "70000000")]));
 await attack("batch", "The gift is smaller than the co-signer was told (900 XRP instead of 1,000)", async () => cos([gift("900000000"), pay(reserve, "30000000"), pay(ops, "70000000")]));
 await attack("batch", "submitBatch asked to get a co-signature with no rules for that co-signer", async () => {
-  await split.submitBatch({ autofill: async t => t, submitAndWait: async () => ({ result: { meta: { TransactionResult: "tesSUCCESS" } } }) }, xrpl.Wallet.generate(), good(), [xrpl.Wallet.generate()], {}); return true; });
+  await split.submitBatch({ autofill: async t => t, submitAndWait: async () => ({ result: { validated: true, meta: { TransactionResult: "tesSUCCESS" } } }) }, xrpl.Wallet.generate(), good(), [xrpl.Wallet.generate()], {}); return true; });
 await control("Correct Batch: 1,000 XRP gift in, exactly 30 and 70 out, all-or-nothing", async () => cos(good()));
 
 /* ---------- board-multisig ---------- */
@@ -47,7 +47,7 @@ await attack("board", "Layout where recovery keys alone can sign", async () => b
 await attack("board", "Layout where 3 board members (the required number) can't sign", async () => bm.auditLayout({ boardWeight: 3, recoveryWeight: 1, quorum: 10 }, 5, 0, 3, 0).length === 0);
 await attack("board", "Layout where 2 board members alone (fewer than required) can sign", async () => bm.auditLayout({ boardWeight: 5, recoveryWeight: 1, quorum: 9 }, 5, 3, 3, 1).length === 0);
 await attack("board", "Layout where 0 board members plus recovery keys can sign (needs at least 1 board member)", async () => bm.auditLayout({ boardWeight: 3, recoveryWeight: 3, quorum: 9 }, 5, 3, 3, 1).length === 0);
-await attack("board", "reviewAndSign called with no confirm step (signs without a human looking)", async () => { await bm.reviewAndSign(xrpl.Wallet.generate(), { TransactionType: "Payment", Account: W(), Destination: W(), Amount: "1", Sequence: 1, Fee: "12" }, {}); return true; });
+await attack("board", "reviewAndSign called with no confirm step (signs without a human looking)", async () => { await bm.reviewAndSign(xrpl.Wallet.generate(), { TransactionType: "Payment", Account: W(), Destination: W(), Amount: "1", Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }, {}); return true; });
 await control("Standard 5 board + 3 recovery layout passes its own audit", async () => bm.auditLayout().length === 0);
 
 /* ---------- proof-gated-payout: paying a partner on proof ---------- */
@@ -55,7 +55,7 @@ const piss = W(), partnerP = W(), payer = W();
 const nftIdOf = (iss, seq) => { const scr = (7001 ^ ((Math.imul(384160001, seq) + 2459) >>> 0)) >>> 0; return ("0008" + "0000" + xrpl.decodeAccountID(iss).reduce((s, b) => s + b.toString(16).padStart(2, "0"), "") + scr.toString(16).padStart(8, "0") + seq.toString(16).padStart(8, "0")).toUpperCase(); };
 async function payoutCase({ rec = { id: "D1", pa: partnerP, v: 100 }, invoiceFor = null, confirm = async () => true, history = [], tx = {} } = {}) {
   const id = nftIdOf(piss, 7), inv = await pgp.invoiceIdFor(invoiceFor || id);
-  const blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partnerP, Amount: "1000000", InvoiceID: inv, Sequence: 1, Fee: "12", SigningPubKey: "", ...tx });
+  const blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partnerP, Amount: "1000000", InvoiceID: inv, Sequence: 1, Fee: "12", LastLedgerSequence: 99999, SigningPubKey: "", ...tx });
   const c = { async request(q) {
     if (q.command === "account_nfts") return { result: { account_nfts: [{ NFTokenID: id, Issuer: piss, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify(rec)) }] } };
     if (q.command === "account_tx") return { result: { transactions: history } };
@@ -66,7 +66,7 @@ await attack("payout", "Payment carries the InvoiceID of a DIFFERENT proof (one 
 await attack("payout", "Proof record names no partner", async () => payoutCase({ rec: { id: "D1", v: 100 } }));
 await attack("payout", "Outside confirmation says NO (the recipient never confirmed)", async () => payoutCase({ confirm: async () => false }));
 await attack("payout", "Payer history goes on for more pages than can be checked (an earlier payment could be hiding)", async () => {
-  const id = nftIdOf(piss, 7), inv = await pgp.invoiceIdFor(id), blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partnerP, Amount: "1000000", InvoiceID: inv, Sequence: 1, Fee: "12", SigningPubKey: "" });
+  const id = nftIdOf(piss, 7), inv = await pgp.invoiceIdFor(id), blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partnerP, Amount: "1000000", InvoiceID: inv, Sequence: 1, Fee: "12", LastLedgerSequence: 99999, SigningPubKey: "" });
   const c = { async request(q) { if (q.command === "account_nfts") return { result: { account_nfts: [{ NFTokenID: id, Issuer: piss, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify({ id: "D1", pa: partnerP })) }] } };
     return { result: { transactions: [], marker: "more" } }; } };
   return (await pgp.verifyPayout(c, { blob, proofNftId: id }, { proofIssuer: piss, confirm: async () => true, maxPages: 3 })).ok; });
@@ -225,9 +225,14 @@ await attack("alarm", "A locked slice cancelled early, with no alert", async () 
 const why = async fn => { try { const r = await fn(); if (r && r.ok === false) return [r.reason, ...(r.reasons || []), ...(r.problems || [])].join(" | "); if (Array.isArray(r)) return r.join(" | "); if (r && Array.isArray(r.rejected)) return r.rejected.map(x => x.why).join(" | "); return ""; } catch (e) { return "THROW " + e.message; } };
 const refused = async (re, fn) => re.test(await why(fn));
 /* a ledger that accepts the transaction but says it FAILED (tec): every submit helper must throw, not report success */
-const failing = { autofill: async t => ({ ...t, Fee: "12", Sequence: 7, LastLedgerSequence: 99999 }), submitAndWait: async () => ({ result: { hash: "F", meta: { TransactionResult: "tecNO_PERMISSION" } } }),
+const failing = { autofill: async t => ({ ...t, Fee: "12", Sequence: 7, LastLedgerSequence: 99999 }), submitAndWait: async () => ({ result: { validated: true, hash: "F", meta: { TransactionResult: "tecNO_PERMISSION" } } }),
   request: async q => q.command === "account_objects" ? { result: { account_objects: [] } } : { result: {} } };
 const w1 = xrpl.Wallet.generate();
+// a payout that passes every check, on a ledger where the payment itself then fails
+const failingIssuer = W(), failingPartner = W(), failingPayer = xrpl.Wallet.generate();
+const failingId = ("0008" + "0000" + xrpl.decodeAccountID(failingIssuer).reduce((s, b) => s + b.toString(16).padStart(2, "0"), "") + "00001B59" + "00000009").toUpperCase();
+const failingPre = { proofNftId: failingId, blob: failingPayer.sign({ TransactionType: "Payment", Account: failingPayer.address, Destination: failingPartner, Amount: "1000000", InvoiceID: await pgp.invoiceIdFor(failingId), Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }).tx_blob };
+const failingPayout = { ...failing, request: async q => q.command === "account_nfts" ? { result: { account_nfts: [{ NFTokenID: failingId, Issuer: failingIssuer, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify({ id: "D9", pa: failingPartner, v: 100 })) }] } } : { result: { transactions: [] } } };
 await attack("failed tx", "Board's signer-list change FAILED on the ledger, but the helper reports success", async () => !(await refused(/tecNO_PERMISSION/, () => bm.setSignerList(failing, w1, [W(), W(), W()], 2))));
 await attack("failed tx", "Master-key switch-off FAILED, but the helper reports success (treasury still has a single key)", async () => !(await refused(/tecNO_PERMISSION/, () => bm.disableMasterKey(failing, w1))));
 await attack("failed tx", "Donor card minting FAILED, but a card is recorded", async () => !(await refused(/tecNO_PERMISSION/, () => card.mintCard(failing, w1, xrpl.Wallet.generate(), { t: "card", tot: 1 }))));
@@ -236,13 +241,13 @@ await attack("failed tx", "Delivery escrow FAILED to lock, but reported locked",
 await attack("failed tx", "Checker's approval FAILED to post, but reported posted", async () => { const dd = await pe.deal(3, 2), fc = { ...failing, request: async q => q.command === "ledger_entry" ? { result: { node: { index: "E", Condition: dd.condition } } } : q.command === "account_tx" ? { result: { transactions: [] } } : failing.request(q) };
   return !(await refused(/tecNO_PERMISSION/, () => pe.attest(fc, w1, { owner: W(), sequence: 1, share: dd.shares[0], proofNft: "00", condition: dd.condition }))); });
 await attack("failed tx", "Proof NFT mint FAILED, but reported minted", async () => !(await refused(/tecNO_PERMISSION/, () => pod.mintProof(failing, w1, { t: "pod", id: "D1" }))));
-await attack("failed tx", "Partner payout FAILED, but reported paid", async () => !(await refused(/tecNO_PERMISSION/, () => pgp.settlePayout(failing, { blob: "00" }))));
+await attack("failed tx", "Partner payout FAILED, but reported paid", async () => !(await refused(/tecNO_PERMISSION/, () => pgp.settlePayout(failingPayout, failingPre, { proofIssuer: failingIssuer, confirm: async () => true }))));
 await attack("failed tx", "Payout escrow FAILED to lock / release, but reported done", async () => !((await refused(/tecNO_PERMISSION/, () => pgp.lockEscrow(failing, w1, { destination: W(), amount: "1", condition: "A0" }))) && (await refused(/tecNO_PERMISSION/, () => pgp.releaseEscrow(failing, w1, { owner: W(), sequence: 1, condition: "A0", fulfillment: "A0" })))));
 await attack("failed tx", "Plain gift split (no Batch) FAILED on the first payment, but reported done", async () => !(await refused(/tecNO_PERMISSION/, () => split.settleGift({ ...failing, request: async () => { throw new Error("notSupported"); } }, { source: w1, program: xrpl.Wallet.generate(), reserveAddr: W(), opsAddr: W(), amount: 100, shares: { reserve: 0.03, ops: 0.07 }, makeAmount: n => String(Math.round(n * 1e6)) }))));
 await attack("batch", "An extra payout in a TOKEN to a thief (not one of the expected payouts) is skipped instead of refused", async () => cos([...good(), pay(thief, { currency: "USD", issuer: thief, value: "5" })]));
 await attack("batch", "submitBatch with no co-sign rules", async () => !(await refused(/no co-sign rules for/, () => split.submitBatch(failing, w1, good(), [xrpl.Wallet.generate()], {}))));
 await attack("batch", "Batch goes through but its inner payments can't be confirmed: reported as done", async () => {
-  const c = { autofill: async t => ({ ...t, Fee: "12", Sequence: 7, LastLedgerSequence: 99999 }), submitAndWait: async () => ({ result: { hash: "B", meta: { TransactionResult: "tesSUCCESS" } } }), request: async () => { throw new Error("txnNotFound"); } };
+  const c = { autofill: async t => ({ ...t, Fee: "12", Sequence: 7, LastLedgerSequence: 99999 }), submitAndWait: async () => ({ result: { validated: true, hash: "B", meta: { TransactionResult: "tesSUCCESS" } } }), request: async () => { throw new Error("txnNotFound"); } };
   const realT = globalThis.setTimeout; globalThis.setTimeout = (f) => realT(f, 0);
   try { return !(await refused(/not confirmed/, () => split.submitBatch(c, w1, [split.innerPayment(w1.address, W(), "1000")], [], {}))); } finally { globalThis.setTimeout = realT; } });
 await attack("board", "replaceSigner with a duplicated key", async () => !(await refused(/twice/, () => { const k = W(); return bm.replaceSigner(failing, W(), [], [k, k, W()], 2); })));
@@ -251,7 +256,7 @@ await attack("board", "Layout where recovery keys alone can sign", async () => !
 await attack("board", "Layout where 3 board members can't sign", async () => !(await refused(/3 board members can't sign/, () => bm.auditLayout({ boardWeight: 3, recoveryWeight: 1, quorum: 10 }, 5, 0, 3, 0))));
 await attack("board", "Layout where 2 board members alone can sign", async () => !(await refused(/2 board members alone/, () => bm.auditLayout({ boardWeight: 5, recoveryWeight: 1, quorum: 9 }, 5, 3, 3, 1))));
 await attack("board", "Layout where board members below the minimum plus recovery keys can sign", async () => !(await refused(/1 board members with \d recovery keys can sign/, () => bm.auditLayout({ boardWeight: 3, recoveryWeight: 3, quorum: 9 }, 5, 3, 3, 2))));
-await attack("board", "reviewAndSign with no confirm step", async () => !(await refused(/needs a confirm/, () => bm.reviewAndSign(w1, { TransactionType: "Payment", Account: W(), Destination: W(), Amount: "1", Sequence: 1, Fee: "12" }, {}))));
+await attack("board", "reviewAndSign with no confirm step", async () => !(await refused(/needs a confirm/, () => bm.reviewAndSign(w1, { TransactionType: "Payment", Account: W(), Destination: W(), Amount: "1", Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }, {}))));
 await attack("cards", "Card data too big for the ledger's NFT field (would be cut off)", async () => !(await refused(/256|512|too (big|long)|exceeds/i, () => card.mintCard(failing, w1, xrpl.Wallet.generate(), { t: "card", pad: "x".repeat(400) }))));
 await attack("gifts", "Gift for a donor with no card", async () => !(await refused(/no card/, () => card.addGift(creg, "nobody", { usd: 5, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }))));
 await attack("gifts", "Chargeback for a donor with no card", async () => !(await refused(/no card/, () => card.applyChargeback(creg, "nobody", 5))));

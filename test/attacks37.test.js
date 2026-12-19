@@ -17,12 +17,16 @@ await attack("batch", "A batch that also creates a NEW account and has it act (t
   split.checkBatchForCosign({ Flags: split.TF_ALL_OR_NOTHING, RawTransactions: [...honest, { RawTransaction: { TransactionType: "Payment", Account: donor, Destination: fresh, Amount: "20000000", Flags: split.TF_INNER_BATCH } }, { RawTransaction: { TransactionType: "SetRegularKey", Account: fresh, RegularKey: W(), Flags: split.TF_INNER_BATCH } }] }, program, rules).ok);
 await attack("batch", "A batch with an extra transaction from some third account riding along with the gift", async () =>
   split.checkBatchForCosign({ Flags: split.TF_ALL_OR_NOTHING, RawTransactions: [...honest, { RawTransaction: { TransactionType: "AccountSet", Account: W(), Flags: split.TF_INNER_BATCH } }] }, program, rules).ok);
+await attack("deposits", "Live dashboard counts payments that failed, or 'RLUSD' from a fake issuer, as donations (Coreum pattern)", async () => {
+  const src = fs.readFileSync("../example-protocol.html", "utf8"), m = src.match(/async function refreshLive\(\)\{[\s\S]*?\n\}/);
+  return !m || !/tesSUCCESS/.test(m[0]) || !/issuer/.test(m[0]);
+});
 await attack("supply chain", "The xrpl library could be swapped for a different (backdoored) version on install", async () => {
   const pk = JSON.parse(fs.readFileSync("package.json", "utf8")), lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
   const e = lock.packages && lock.packages["node_modules/xrpl"];
   return !(pk.dependencies.xrpl === "5.4.0" && e && e.version === "5.4.0" && /^sha512-/.test(e.integrity || ""));
 });
-await control("Honest gift: donor → program wallet, then the reserve and operations shares out", async () => split.checkBatchForCosign({ Flags: split.TF_ALL_OR_NOTHING, RawTransactions: honest }, program, rules).ok);
+await control("Honest gift: donor → program wallet, then 3% and 7% out", async () => split.checkBatchForCosign({ Flags: split.TF_ALL_OR_NOTHING, RawTransactions: honest }, program, rules).ok);
 const t = results.filter(v => v !== "BLOCKED").length, b = controls.filter(x => !x).length;
 console.log(`\n${results.length} round-37 attacks: ${results.length - t} blocked, ${t} got through · ${controls.length} honest checks: ${controls.length - b} work`);
 if (t || b) process.exitCode = 1;

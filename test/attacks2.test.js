@@ -24,7 +24,7 @@ function ledger() {
       if (tx.TransactionType === "Batch") tx.RawTransactions.forEach(r => Object.assign(r.RawTransaction, { Sequence: seq++, Fee: "0", SigningPubKey: "" })); return tx; },
     async submitAndWait(b) { const t = xrpl.decode(b), h = xrpl.hashes.hashSignedTx(b); (txs[t.Account] = txs[t.Account] || []).unshift({ hash: h, tx_json: t, meta: { TransactionResult: "tesSUCCESS" } });
       if (t.TransactionType === "NFTokenMint") (nfts[t.Account] = nfts[t.Account] || []).push({ NFTokenID: nodeCrypto.randomBytes(32).toString("hex").toUpperCase(), NFTokenTaxon: t.NFTokenTaxon, URI: t.URI, Issuer: t.Account });
-      return { result: { hash: h, meta: { TransactionResult: "tesSUCCESS", nftoken_id: "N" } } }; },
+      return { result: { validated: true, hash: h, meta: { TransactionResult: "tesSUCCESS", nftoken_id: "N" } } }; },
     async submit(b) { return { result: { engine_result: "tesSUCCESS" } }; },
     async request(r) {
       if (r.command === "tx") return { result: { validated: true, meta: { TransactionResult: "tesSUCCESS" } } };

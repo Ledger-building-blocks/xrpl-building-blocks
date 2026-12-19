@@ -65,7 +65,7 @@ await attack("partial payment", "Batch gift says 1,000 XRP but is a partial paym
 
 await control("Normal 1% payout passes; tighter limits (perPayout 0.02) are still allowed", async () => (await pay(PCT(1))) && (await pay(PCT(1), { perPayout: 0.02 })) && !(await pay(PCT(3), { perPayout: 0.02 })));
 await control("Real free donor card offer from the official issuer passes the check", async () => check({}));
-await control("Normal gift split adds up exactly", async () => { const s = split.splitAmounts(100, { reserve: 0.03, ops: 0.07 }); return s.aid === 90 && s.reserve === 3 && s.ops === 7; });
+await control("Normal gift split: 100 → 90 / 3 / 7 exactly", async () => { const s = split.splitAmounts(100, { reserve: 0.03, ops: 0.07 }); return s.aid === 90 && s.reserve === 3 && s.ops === 7; });
 const t = results.filter(v => v !== "BLOCKED").length, b = controls.filter(x => !x).length;
 console.log(`\n${results.length} round-39 attacks: ${results.length - t} blocked, ${t} got through · ${controls.length} honest checks: ${controls.length - b} work`);
 if (t || b) process.exitCode = 1;

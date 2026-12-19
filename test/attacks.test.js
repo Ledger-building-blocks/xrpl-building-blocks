@@ -20,14 +20,14 @@ function fakeLedger() {
     if (t.TransactionType === "OracleSet") oracles[t.Account] = { PriceDataSeries: t.PriceDataSeries, LastUpdateTime: t.LastUpdateTime };
     if (t.TransactionType === "EscrowCreate") esc[t.Account + ":" + t.Sequence] = { ...t, open: true };
     if (t.TransactionType === "EscrowFinish") { const e = esc[t.Owner + ":" + t.OfferSequence]; const pre = Buffer.from(t.Fulfillment.slice(8), "hex");
-      if (!e || !e.open || "A0258020" + nodeCrypto.createHash("sha256").update(pre).digest("hex").toUpperCase() + "810120" !== e.Condition) return { result: { hash: h, meta: { TransactionResult: "tecCRYPTOCONDITION_ERROR" } } }; e.open = false; }
+      if (!e || !e.open || "A0258020" + nodeCrypto.createHash("sha256").update(pre).digest("hex").toUpperCase() + "810120" !== e.Condition) return { result: { validated: true, hash: h, meta: { TransactionResult: "tecCRYPTOCONDITION_ERROR" } } }; e.open = false; }
     if (t.TransactionType === "Batch") t.RawTransactions.forEach(r => ok.add(xrpl.hashes.hashSignedTx(r.RawTransaction)));
     (txs[t.Account] = txs[t.Account] || []).unshift({ hash: h, tx_json: t }); ok.add(h);
-    const meta = { TransactionResult: "tesSUCCESS" }; if (t.TransactionType === "NFTokenMint") meta.nftoken_id = nfts[t.Account].at(-1).NFTokenID; return { result: { hash: h, meta } }; };
+    const meta = { TransactionResult: "tesSUCCESS" }; if (t.TransactionType === "NFTokenMint") meta.nftoken_id = nfts[t.Account].at(-1).NFTokenID; return { result: { validated: true, hash: h, meta } }; };
   return { esc, txs, oracles,
     async autofill(tx, n = 0) { tx = JSON.parse(JSON.stringify(tx)); tx.Sequence = seq++; tx.Fee = String(12 * (1 + n)); tx.LastLedgerSequence = 9e6;
       if (tx.TransactionType === "Batch") tx.RawTransactions.forEach(r => Object.assign(r.RawTransaction, { Sequence: seq++, Fee: "0", SigningPubKey: "" })); return tx; },
-    async submitAndWait(b) { return apply(b); }, async submit(b) { apply(b); return { result: { engine_result: "tesSUCCESS" } }; },
+    async submitAndWait(b) { return apply(b); }, async submit(b) { apply(b); return { result: { validated: true, engine_result: "tesSUCCESS" } }; },
     async request(r) {
       if (r.command === "tx") { if (ok.has(r.transaction)) return { result: { validated: true, meta: { TransactionResult: "tesSUCCESS" } } }; throw new Error("txnNotFound"); }
       if (r.command === "account_nfts") return { result: { account_nfts: nfts[r.account] || [] } };

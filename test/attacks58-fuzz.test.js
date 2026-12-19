@@ -39,7 +39,7 @@ for (let run = 0; run < 300; run++) {
   const asTx = h => ({ tx_json: { TransactionType: "Payment", Account: h.from, Destination: h.to, InvoiceID: h.inv }, meta: { TransactionResult: h.ok ? "tesSUCCESS" : "tecPATH_DRY" } });
   const L = { async request(q) { if (q.command === "account_nfts") return { result: { account_nfts: [{ NFTokenID: id, Issuer: iss, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify({ id: "D", pa: partner })) }] } };
     if (q.command === "account_tx") return { result: { transactions: hist.filter(h => h.from === q.account || h.to === q.account).map(asTx) } }; throw new Error("x"); } };
-  const blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partner, Amount: "1000", InvoiceID: inv, Sequence: 1, Fee: "12", SigningPubKey: "" });
+  const blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partner, Amount: "1000", InvoiceID: inv, Sequence: 1, Fee: "12", LastLedgerSequence: 99999, SigningPubKey: "" });
   const r = await pgp.verifyPayout(L, { blob, proofNftId: id }, { proofIssuer: iss, confirm: async () => true });
   const paidBefore = hist.some(h => h.ok && h.inv === inv && (h.from === payer || h.to === partner));
   check("double pay", r.ok === !paidBefore, `history ${JSON.stringify(hist.map(h => [h.from === payer ? "payer" : "other", h.to === partner ? "partner" : "elsewhere", h.inv === inv, h.ok]))}: ok=${r.ok}, expected ${!paidBefore}`);

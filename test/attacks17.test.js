@@ -17,7 +17,7 @@ async function control(name, fn) { let ok = false, why = ""; try { ok = !!(await
 const org = W(), partner = W().address;
 const nftLedger = nfts => ({ async request(r) { if (r.command === "account_nfts") return { result: { account_nfts: nfts } }; if (r.command === "account_tx") return { result: { transactions: [] } }; return { result: {} }; } });
 const proof = (id, rec) => ({ NFTokenID: id, Issuer: org.address, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify(rec)) });
-const presigned = async id => { const p = W(); return { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12" }).tx_blob, proofNftId: id }; };
+const presigned = async id => { const p = W(); return { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }).tx_blob, proofNftId: id }; };
 await attack("proof payout", "Organization writes 'confirmed by recipient' (s:0) into its own proof; no recipient ever confirmed, yet the payout passes", async () => {
   const id = "A".repeat(64);
   return (await gate.verifyPayout(nftLedger([proof(id, { id: "D-1", v: 100, pa: partner, s: 0, k: ["rec"] })]), await presigned(id), { proofIssuer: org.address })).ok;

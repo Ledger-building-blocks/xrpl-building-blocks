@@ -29,10 +29,10 @@ function server(over = {}) {
         return { result: { account_data: { Account: q.account, Balance: s.balance, Flags: s.flags, Sequence: 5 }, ledger_index: q.ledger_index, validated: true } };
       case "account_objects": return { result: { account: q.account, account_objects: s.objects, ledger_index: q.ledger_index, validated: true } };
       case "account_tx": return { result: { account: q.account, transactions: s.txs, ledger_index_max: q.ledger_index_max, validated: true } };
-      case "tx": if (s.noTx) throw new Error("txnNotFound"); return { result: { hash: q.transaction, validated: s.txValidated, meta: { TransactionResult: s.txResult } } };
+      case "tx": if (s.noTx) throw new Error("txnNotFound"); return { result: { validated: true, hash: q.transaction, validated: s.txValidated, meta: { TransactionResult: s.txResult } } };
       default: throw new Error("not mocked: " + q.command);
     } };
-  s.submitAndWait = async () => ({ result: { hash: s.submitHash === undefined ? H : s.submitHash, validated: true, meta: { TransactionResult: s.submitResult || "tesSUCCESS" } } });
+  s.submitAndWait = async () => ({ result: { validated: true, hash: s.submitHash === undefined ? H : s.submitHash, validated: true, meta: { TransactionResult: s.submitResult || "tesSUCCESS" } } });
   s.autofill = async tx => ({ ...tx, Fee: "12" });
   return s;
 }

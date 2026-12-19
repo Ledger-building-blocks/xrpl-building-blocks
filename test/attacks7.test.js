@@ -31,7 +31,7 @@ function escrowLedger({ escrows = {}, nfts = [], txs = {}, objects = [] } = {}) 
     if (r.command === "account_tx") { const all = txs[r.account] || [], s = r.marker ? Number(r.marker) : 0, l = r.limit || 200; return { result: { transactions: all.slice(s, s + l), marker: s + l < all.length ? String(s + l) : undefined } }; }
     return { result: {} };
   }, async autofill(tx) { return { ...tx, Sequence: 1, Fee: "12", LastLedgerSequence: 99 }; },
-     async submitAndWait(b) { return { result: { hash: "H", meta: ok } }; } };
+     async submitAndWait(b) { return { result: { validated: true, hash: "H", meta: ok } }; } };
 }
 // a real escrow on the ledger: 100,000 XRP to the partner for delivery D-9 worth $100,000
 const createTx = { hash: "CREATE", TransactionType: "EscrowCreate", Account: org.address, Destination: partner, Amount: "100000000000",

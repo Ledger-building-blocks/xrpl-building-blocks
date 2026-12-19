@@ -28,7 +28,7 @@ await attack("gatekeeper", "Get the treasury's gatekeeper to sign a payment out 
 /* 2. donor card hijack */
 await attack("donor card", "Move a real donor's card (and vote) to the attacker's wallet with replaceCard, no re-verification", async () => {
   const reg = card.createCardRegistry(); (card.registerCard(reg, "victim", { address: W().address, nftId: "AB".repeat(32) }), card.addGift(reg, "victim", { usd: 900, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
-  const c = { async autofill(t) { return { ...t, Sequence: 1, Fee: "12", LastLedgerSequence: 9 }; }, async submitAndWait() { return { result: { hash: "H", meta: { TransactionResult: "tesSUCCESS", nftoken_id: "CD".repeat(32), offer_id: "EF".repeat(32) } } }; },
+  const c = { async autofill(t) { return { ...t, Sequence: 1, Fee: "12", LastLedgerSequence: 9 }; }, async submitAndWait() { return { result: { validated: true, hash: "H", meta: { TransactionResult: "tesSUCCESS", nftoken_id: "CD".repeat(32), offer_id: "EF".repeat(32) } } }; },
     async request(r) { if (r.command === "ledger_entry") throw new Error("entryNotFound"); return { result: {} }; } };
   const thief = W(); await card.replaceCard(c, W(), reg, "victim", thief, {}, { kycIssuer: W().address });
   return reg.get("victim").address === thief.address;

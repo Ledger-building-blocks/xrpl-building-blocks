@@ -23,6 +23,8 @@ async function submit(client, wallet, tx) {
       e.message += ` (transaction ${signed.hash} may or may not have gone through: look it up before retrying)`; }
     throw e;
   }
+  if (!res || !res.result || res.result.validated !== true || !res.result.meta) {   // not from a validated ledger: not final
+    const e = new Error(`transaction ${signed.hash} has no validated result yet (it may or may not have gone through: look it up before retrying)`); e.unknownOutcome = true; e.hash = signed.hash; throw e; }
   const code = res.result.meta.TransactionResult;
   if (code !== "tesSUCCESS") throw new Error(code);
   return res.result;
@@ -108,6 +110,8 @@ export async function submitBatch(client, outer, inners, coSigners = [], cosignR
   // (exact, upper case) or notSupported. Anything vague ("temporarily unavailable", a dropped connection) may have
   // applied, so it is NOT safe to send the payments again (that would pay twice).
   catch (e) { if (/(^|[^A-Za-z])(tem|tef)[A-Z_]{3,}\b|\bnotSupported\b/.test(String(e.message))) e.fallbackSafe = true; throw e; }
+  // an answer that isn't from a validated ledger isn't final: the batch may still apply, so sending the payments again is NOT safe
+  if (!res || !res.result || res.result.validated !== true || !res.result.meta) { const e = new Error(`batch ${signed.hash} has no validated result yet (it may or may not have gone through: look it up before retrying)`); e.unknownOutcome = true; e.hash = signed.hash; throw e; }
   if (res.result.meta.TransactionResult !== "tesSUCCESS") { const e = new Error(res.result.meta.TransactionResult); e.fallbackSafe = true; throw e; }
   // the outer Batch succeeding doesn't prove the inner payments did — check each
   const innerHashes = tx.RawTransactions.map(r => xrpl.hashes.hashSignedTx(r.RawTransaction));

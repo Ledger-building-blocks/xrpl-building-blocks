@@ -30,7 +30,7 @@ let mints = 0;
 const mintNet = { async autofill(t) { return { ...t, Fee: "12", Sequence: 1, LastLedgerSequence: 99999 }; },
   async submitAndWait(blob) { const tx = xrpl.decode(blob);
     if (tx.TransactionType === "NFTokenMint") { mints++; if (mints === 1) throw new Error("Timeout: transaction not validated after 20 ledgers"); }
-    return { result: { hash: "H" + mints, meta: { TransactionResult: "tesSUCCESS", nftoken_id: "00".repeat(32), offer_id: "AB".repeat(32) } } }; } };
+    return { result: { validated: true, hash: "H" + mints, meta: { TransactionResult: "tesSUCCESS", nftoken_id: "00".repeat(32), offer_id: "AB".repeat(32) } } }; } };
 await attack("double mint", "First card mint lands but the wait times out; the code mints a second card", async () => {
   mints = 0; try { await card.mintCard(mintNet, xrpl.Wallet.generate(), xrpl.Wallet.generate(), { t: "card" }); } catch (_) {} return mints > 1; });
 
@@ -38,8 +38,8 @@ await control("Server without Permission Delegation ('invalidParams') and no del
   !(await delegationSeen(treasury({ delegateError: "invalidParams", delegateInAll: false }))));
 await control("Network without mutable NFTs (temINVALID_FLAG): the card is minted once without the flag", async () => {
   let n = 0; const net = { ...mintNet, async submitAndWait(blob) { const tx = xrpl.decode(blob);
-    if (tx.TransactionType === "NFTokenMint") { n++; if (tx.Flags & 0x10) return { result: { meta: { TransactionResult: "temINVALID_FLAG" } } }; }
-    return { result: { hash: "H", meta: { TransactionResult: "tesSUCCESS", nftoken_id: "00".repeat(32), offer_id: "AB".repeat(32) } } }; } };
+    if (tx.TransactionType === "NFTokenMint") { n++; if (tx.Flags & 0x10) return { result: { validated: true, meta: { TransactionResult: "temINVALID_FLAG" } } }; }
+    return { result: { validated: true, hash: "H", meta: { TransactionResult: "tesSUCCESS", nftoken_id: "00".repeat(32), offer_id: "AB".repeat(32) } } }; } };
   const r = await card.mintCard(net, xrpl.Wallet.generate(), xrpl.Wallet.generate(), { t: "card" }); return n === 2 && r.mutable === false; });
 const t = results.filter(v => v !== "BLOCKED").length, b = controls.filter(x => !x).length;
 console.log(`\n${results.length} round-67 attacks: ${results.length - t} blocked, ${t} got through · ${controls.length} honest checks: ${controls.length - b} work`);

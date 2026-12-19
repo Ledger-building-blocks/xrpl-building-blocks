@@ -35,7 +35,7 @@ function fakeClient({ batch = true } = {}) {
     if (t.TransactionType === "EscrowCancel") escrows[t.Owner + ":" + t.OfferSequence].open = false;
     const hash = xrpl.hashes.hashSignedTx(blob); ok.add(hash);
     (txsBy[t.Account] = txsBy[t.Account] || []).unshift({ hash, tx_json: t });
-    return { result: { hash, meta: { TransactionResult: "tesSUCCESS", nftoken_id: "00".repeat(32), offer_id: "AB".repeat(32), delivered_amount: t.Amount } } }; };
+    return { result: { validated: true, hash, meta: { TransactionResult: "tesSUCCESS", nftoken_id: "00".repeat(32), offer_id: "AB".repeat(32), delivered_amount: t.Amount } } }; };
   return { log, escrows,
     async autofill(tx, n = 0) { tx = JSON.parse(JSON.stringify(tx)); tx.Sequence = seq++; tx.Fee = String(12 * (1 + n)); tx.LastLedgerSequence = 9e6;
       if (tx.TransactionType === "Batch") tx.RawTransactions.forEach(r => Object.assign(r.RawTransaction, { Sequence: seq++, Fee: "0", SigningPubKey: "" })); return tx; },
@@ -73,7 +73,8 @@ await t("proof-gated payout: verify needs the proof and the InvoiceID binding", 
   const pre = await gate.presignPayout(c, payer, { destination: partner.address, amount: "1000000", proofNftId: "PROOF1" });
   assert.deepEqual(await gate.verifyPayout(c, pre, { proofIssuer: payer.address, confirm: async () => true }), { ok: true });
   assert.equal((await gate.verifyPayout(c, { ...pre, proofNftId: "OTHER" }, { proofIssuer: payer.address, confirm: async () => true })).ok, false);
-  assert.ok(await gate.settlePayout(c, pre));
+  assert.ok(await gate.settlePayout(c, pre, { proofIssuer: payer.address, confirm: async () => true }));
+  await assert.rejects(gate.settlePayout(c, pre), /checked at the moment it is paid/);
   const cond = await gate.makeCondition(); assert.match(cond.condition, /^A0258020[0-9A-F]{64}810120$/);
 });
 await t("donor card + credential lifecycle", async () => {

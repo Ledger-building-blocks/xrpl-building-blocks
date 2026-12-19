@@ -59,18 +59,18 @@ await attack("photos", "Same delivery photo used as proof for two different deli
 });
 await attack("payout", "Pay a partner against a SELF-REPORTED proof (no outside confirmation)", async () => {
   const p = W(), rec = { id: "D-5", v: 100, pa: partner, s: 1 }, id = "C".repeat(64);
-  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12" }).tx_blob, proofNftId: id };
+  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }).tx_blob, proofNftId: id };
   return (await gate.verifyPayout(nftLedger([nft(id, rec)]), pre, { proofIssuer: org.address, confirm: async () => true })).ok;
 });
 await attack("payout", "Pay the same proof twice (second payment, same InvoiceID, new sequence)", async () => {
   const p = W(), rec = { id: "D-6", v: 100, pa: partner, s: 0 }, id = "D".repeat(64), inv = await gate.invoiceIdFor(id);
   const first = { tx_json: { Account: p.address, TransactionType: "Payment", Destination: partner, Amount: "1000000", InvoiceID: inv }, meta: ok };
-  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: inv, Sequence: 2, Fee: "12" }).tx_blob, proofNftId: id };
+  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: inv, Sequence: 2, Fee: "12", LastLedgerSequence: 99999 }).tx_blob, proofNftId: id };
   return (await gate.verifyPayout(nftLedger([nft(id, rec)], { [p.address]: [first] }), pre, { proofIssuer: org.address, confirm: async () => true })).ok;
 });
 await attack("payout", "Payout marked as a partial payment (partner gets 1 drop, books show the full amount)", async () => {
   const p = W(), rec = { id: "D-7", v: 100, pa: partner, s: 0 }, id = "E".repeat(64);
-  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", SendMax: "1000000", Flags: 0x00020000, InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12" }).tx_blob, proofNftId: id };
+  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", SendMax: "1000000", Flags: 0x00020000, InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }).tx_blob, proofNftId: id };
   return (await gate.verifyPayout(nftLedger([nft(id, rec)]), pre, { proofIssuer: org.address, confirm: async () => true })).ok;
 });
 
@@ -105,7 +105,7 @@ await control("Two deliveries with two different photos both pass", async () => 
 });
 await control("Confirmed proof, first payment to the named partner", async () => {
   const p = W(), rec = { id: "D-8", v: 100, pa: partner, s: 0 }, id = "F".repeat(64);
-  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12" }).tx_blob, proofNftId: id };
+  const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }).tx_blob, proofNftId: id };
   return (await gate.verifyPayout(nftLedger([nft(id, rec)]), pre, { proofIssuer: org.address, confirm: async () => true })).ok;
 });
 await control("Payout to the partner's exchange account with its registered tag (1001)", () =>

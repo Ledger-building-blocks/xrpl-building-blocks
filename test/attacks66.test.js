@@ -18,8 +18,8 @@ function net({ batchThrows = null, batchResult = "tesSUCCESS", innerResults = nu
       if (t.TransactionType === "Batch") x.RawTransactions = t.RawTransactions.map((r, i) => ({ RawTransaction: { ...r.RawTransaction, Fee: "0", SigningPubKey: "", Sequence: 100 + i } }));
       return x; },
     async submitAndWait(blob) { const tx = xrpl.decode(blob);
-      if (tx.TransactionType === "Batch") { sent.batch++; if (batchThrows) throw new Error(batchThrows); return { result: { hash: "B", meta: { TransactionResult: batchResult } } }; }
-      sent.plain++; return { result: { hash: "P" + sent.plain, meta: { TransactionResult: "tesSUCCESS" } } }; },
+      if (tx.TransactionType === "Batch") { sent.batch++; if (batchThrows) throw new Error(batchThrows); return { result: { validated: true, hash: "B", meta: { TransactionResult: batchResult } } }; }
+      sent.plain++; return { result: { validated: true, hash: "P" + sent.plain, meta: { TransactionResult: "tesSUCCESS" } } }; },
     async request(q) { if (q.command === "tx") { const i = (this._i = (this._i || 0) + 1) - 1; const r = innerResults ? innerResults[i % innerResults.length] : "tesSUCCESS";
       return { result: { validated: true, meta: { TransactionResult: r } } }; } throw new Error("unexpected " + q.command); } };
 }

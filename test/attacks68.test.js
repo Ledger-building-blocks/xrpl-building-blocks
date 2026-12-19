@@ -38,7 +38,7 @@ await attack("self-labelled", "The same kind of confirmation listed three times,
 await attack("bad input", "A photo given as broken hex ('zz9', odd length, not hex) is quietly hashed as something else", async () =>
   typeof (await pod.sha256Hex("zz9")) === "string");
 let sent = null; const dexNet = { async autofill(t) { return { ...t, Fee: "12", Sequence: 1, LastLedgerSequence: 9999 }; },
-  async submitAndWait(blob) { sent = xrpl.decode(blob); return { result: { hash: "P", meta: { TransactionResult: "tesSUCCESS", delivered_amount: sent.Amount } } }; } };
+  async submitAndWait(blob) { sent = xrpl.decode(blob); return { result: { validated: true, hash: "P", meta: { TransactionResult: "tesSUCCESS", delivered_amount: sent.Amount } } }; } };
 const tok = v => ({ currency: "USD", issuer: org, value: String(v) });
 await attack("sandwich", "Donor's app sets a price cap 10x the live quote: anyone trading just ahead of the donor can take the difference", async () => {
   await dex.payXrpReceiveToken(dexNet, xrpl.Wallet.generate(), { destination: org, amountOut: tok(20), maxXrp: 500, quotedXrp: 50 }); return true; });

@@ -18,7 +18,7 @@ function ledger() {
     async autofill(tx) { return { ...tx, Sequence: seq++, Fee: "12", LastLedgerSequence: 9e6 }; },
     async submitAndWait(b) { const t = xrpl.decode(b), h = xrpl.hashes.hashSignedTx(b);
       if (t.TransactionType === "NFTokenMint") (nfts[t.Account] = nfts[t.Account] || []).push({ NFTokenID: nodeCrypto.randomBytes(32).toString("hex").toUpperCase(), NFTokenTaxon: t.NFTokenTaxon, URI: t.URI, Issuer: t.Account });
-      return { result: { hash: h, meta: { TransactionResult: "tesSUCCESS", nftoken_id: (nfts[t.Account] || []).at(-1)?.NFTokenID } } }; },
+      return { result: { validated: true, hash: h, meta: { TransactionResult: "tesSUCCESS", nftoken_id: (nfts[t.Account] || []).at(-1)?.NFTokenID } } }; },
     async request(r) {
       if (r.command === "account_tx") return { result: { transactions: txs[r.account] || [] } };
       if (r.command === "account_nfts") return { result: { account_nfts: nfts[r.account] || [] } };

@@ -36,7 +36,7 @@ await attack("freeze", "Board allows incoming checks / NFT offers / payment chan
 await attack("identity", "Authorize an outside account to mint NFTs as the treasury (fake receipts, fake official lists)", () =>
   check({ TransactionType: "AccountSet", Account: tr, SetFlag: 10, NFTokenMinter: thief }));
 await attack("identity", "Change the treasury's Domain to a look-alike site the attacker controls", () =>
-  check({ TransactionType: "AccountSet", Account: tr, Domain: xrpl.convertStringToHex("donate-org.example") }, { officialDomain: "example.org" }));
+  check({ TransactionType: "AccountSet", Account: tr, Domain: xrpl.convertStringToHex("example-donate.example") }, { officialDomain: "example.org" }));
 
 /* =================== 3. donor vote rings that stay under the alarm =================== */
 await attack("votes", "Vote ring: 19 new cards every 2 days for a month, all voting the same way (alarm needs 20 in 48 h)", async () => {

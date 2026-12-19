@@ -16,7 +16,7 @@ const proof = { NFTokenID: proofId, Issuer: issuer, NFTokenTaxon: 7001, URI: xrp
 const paidByA = { tx_json: { TransactionType: "Payment", Account: funderA, Destination: partner, Amount: "5000000000", InvoiceID: inv }, meta: { TransactionResult: "tesSUCCESS" } };
 const ledger = (hist) => ({ async request(q) { if (q.command === "account_nfts") return { result: { account_nfts: q.account === issuer ? [proof] : [] } };
   if (q.command === "account_tx") return { result: { transactions: hist[q.account] || [] } }; throw new Error("unexpected " + q.command); } });
-const blobFrom = payer => xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partner, Amount: "5000000000", InvoiceID: inv, Sequence: 1, Fee: "12", SigningPubKey: "" });
+const blobFrom = payer => xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partner, Amount: "5000000000", InvoiceID: inv, Sequence: 1, Fee: "12", LastLedgerSequence: 99999, SigningPubKey: "" });
 await attack("double-dip", "Funder A already paid the partner for delivery D1; funder B is now asked to pay for the same proof", async () =>
   (await pgp.verifyPayout(ledger({ [partner]: [paidByA], [funderA]: [paidByA] }), { blob: blobFrom(funderB), proofNftId: proofId }, { proofIssuer: issuer, confirm: async () => true })).ok);
 await control("First payment for the proof goes through", async () => (await pgp.verifyPayout(ledger({}), { blob: blobFrom(funderA), proofNftId: proofId }, { proofIssuer: issuer, confirm: async () => true })).ok);
