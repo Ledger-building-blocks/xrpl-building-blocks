@@ -18,9 +18,10 @@ function net({ batchThrows = null, batchResult = "tesSUCCESS", innerResults = nu
       if (t.TransactionType === "Batch") x.RawTransactions = t.RawTransactions.map((r, i) => ({ RawTransaction: { ...r.RawTransaction, Fee: "0", SigningPubKey: "", Sequence: 100 + i } }));
       return x; },
     async submitAndWait(blob) { const tx = xrpl.decode(blob);
-      if (tx.TransactionType === "Batch") { sent.batch++; if (batchThrows) throw new Error(batchThrows); return { result: { validated: true, hash: "B", meta: { TransactionResult: batchResult } } }; }
+      if (tx.TransactionType === "Batch") { sent.batch++; if (batchThrows) { this._refused = xrpl.hashes.hashSignedTx(blob); throw new Error(batchThrows); } return { result: { validated: true, hash: "B", meta: { TransactionResult: batchResult } } }; }
       sent.plain++; return { result: { validated: true, hash: "P" + sent.plain, meta: { TransactionResult: "tesSUCCESS" } } }; },
-    async request(q) { if (q.command === "tx") { const i = (this._i = (this._i || 0) + 1) - 1; const r = innerResults ? innerResults[i % innerResults.length] : "tesSUCCESS";
+    async request(q) { if (q.command === "tx") { if (q.transaction === this._refused) throw new Error("txnNotFound");   // a refused batch is on no ledger
+      const i = (this._i = (this._i || 0) + 1) - 1; const r = innerResults ? innerResults[i % innerResults.length] : "tesSUCCESS";
       return { result: { validated: true, meta: { TransactionResult: r } } }; } throw new Error("unexpected " + q.command); } };
 }
 const gift = c => split.settleGift(c, { source, program, program: program, reserveAddr: reserve, opsAddr: ops, amount: 100, shares: { reserve: 0.1, ops: 0.1 }, makeAmount: v => String(Math.round(v * 1e6)) });

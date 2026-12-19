@@ -10,6 +10,24 @@ import * as xrpl from "xrpl";
 
 /** Most a transaction may pay in fees (0.5 XRP); normal fees are about 0.00001 XRP. */
 export const MAX_FEE_DROPS = 500000;
+/* An error from a submit is only a claim about what happened. Before anyone retries a payment, the validated ledger is
+   asked about this exact transaction. Found there: that result is the answer, whatever the error said (the xrpl
+   library reports "LastLedgerSequence passed" without looking the transaction up, and it can have landed in the very
+   last ledger it was allowed in). Not found, and a validated ledger is already past its last ledger: it can never
+   apply (e.notApplied). A "tem" refusal is malformed and no server will ever apply it. Anything else is unknown,
+   and says so with the hash to look up. */
+async function afterError(client, hash, lastLedger, e) {
+  const look = async () => { try { const t = await client.request({ command: "tx", transaction: hash });
+    if (t && t.result && t.result.validated === true && t.result.meta && typeof t.result.meta.TransactionResult === "string") return { result: { ...t.result, hash } }; } catch (_) {} return null; };
+  const found = await look(); if (found) return found;
+  let passed = false;
+  try { const l = await client.request({ command: "ledger", ledger_index: "validated" }), idx = Number(l.result.ledger_index ?? (l.result.ledger && l.result.ledger.ledger_index));
+    passed = l.result.validated === true && Number.isSafeInteger(lastLedger) && Number.isSafeInteger(idx) && idx > lastLedger; } catch (_) {}
+  if (passed) { const late = await look(); if (late) return late; e.notApplied = true; throw e; }
+  if (/(^|[^A-Za-z])tem[A-Z_]{3,}\b/.test(String(e.message))) { e.notApplied = true; throw e; }
+  e.unknownOutcome = true; e.hash = hash;
+  e.message += ` (transaction ${hash} may or may not have gone through: look it up before retrying)`; throw e;
+}
 /** Autofill, sign, submit and wait; throws unless the result is tesSUCCESS. */
 async function submit(client, wallet, tx) {
   const prepared = await client.autofill(tx);
@@ -18,11 +36,7 @@ async function submit(client, wallet, tx) {
   const signed = wallet.sign(prepared);
   let res;
   try { res = await client.submitAndWait(signed.tx_blob); }
-  catch (e) {   // a dropped connection after sending: the outcome is unknown, so say so and give the hash to look up
-    if (!/\b(tem|tef|tel)[A-Z_]{3,}|LastLedgerSequence/i.test(String(e.message))) { e.unknownOutcome = true; e.hash = signed.hash;
-      e.message += ` (transaction ${signed.hash} may or may not have gone through: look it up before retrying)`; }
-    throw e;
-  }
+  catch (e) { res = await afterError(client, signed.hash, prepared.LastLedgerSequence, e); }   // an error is only a claim: ask the validated ledger
   if (!res || !res.result || res.result.validated !== true || !res.result.meta) {   // not from a validated ledger: not final
     const e = new Error(`transaction ${signed.hash} has no validated result yet (it may or may not have gone through: look it up before retrying)`); e.unknownOutcome = true; e.hash = signed.hash; throw e; }
   const code = res.result.meta.TransactionResult;
@@ -106,10 +120,13 @@ export async function submitBatch(client, outer, inners, coSigners = [], cosignR
   const signed = outer.sign(tx);
   let res;
   try { res = await client.submitAndWait(signed.tx_blob); }
-  // Only a definite "never applied" answer from the network allows the plain-payment fallback: a tem/tef result code
-  // (exact, upper case) or notSupported. Anything vague ("temporarily unavailable", a dropped connection) may have
-  // applied, so it is NOT safe to send the payments again (that would pay twice).
-  catch (e) { if (/(^|[^A-Za-z])(tem|tef)[A-Z_]{3,}\b|\bnotSupported\b/.test(String(e.message))) e.fallbackSafe = true; throw e; }
+  // Only "this batch can never apply" allows the plain-payment fallback: the validated ledger was asked and the
+  // batch isn't there and its last ledger has passed, or it was malformed (tem), or the network doesn't support
+  // batches. An error message alone is never enough: if the batch did apply, sending the payments again pays twice.
+  catch (e) {
+    if (/\bnotSupported\b/.test(String(e.message))) { e.fallbackSafe = true; throw e; }
+    try { res = await afterError(client, signed.hash, tx.LastLedgerSequence, e); } catch (x) { if (x.notApplied) x.fallbackSafe = true; throw x; }
+  }
   // an answer that isn't from a validated ledger isn't final: the batch may still apply, so sending the payments again is NOT safe
   if (!res || !res.result || res.result.validated !== true || !res.result.meta) { const e = new Error(`batch ${signed.hash} has no validated result yet (it may or may not have gone through: look it up before retrying)`); e.unknownOutcome = true; e.hash = signed.hash; throw e; }
   if (res.result.meta.TransactionResult !== "tesSUCCESS") { const e = new Error(res.result.meta.TransactionResult); e.fallbackSafe = true; throw e; }
