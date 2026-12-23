@@ -40,7 +40,7 @@ This repository holds all of them together, with the full test suite, because ma
 
 ## How it's been tested
 
-82 rounds of attacks, each run after the previous round's fixes, each round copying real incidents where we could (Bybit, Ronin, Multichain, Nomad, Beanstalk, Radiant, DNS hijacks, address poisoning, the XRPL Batch amendment bug, aid diversion and fabricated-roster fraud cases, and many more). Today the suite runs **769 attacks, all blocked**, plus **210 checks that honest use still works**. It also includes:
+83 rounds of attacks, each run after the previous round's fixes, each round copying real incidents where we could (Bybit, Ronin, Multichain, Nomad, Beanstalk, Radiant, DNS hijacks, address poisoning, the XRPL Batch amendment bug, aid diversion and fabricated-roster fraud cases, and many more). Today the suite runs **789 attacks, all blocked**, plus **212 checks that honest use still works**. It also includes:
 
 - **Random-input stress tests** (fuzzing) on every block.
 - **Mutation testing:** every safety check was switched off one at a time to prove some test notices.

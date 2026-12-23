@@ -2,6 +2,18 @@
 
 Every fix here was found by a round of deliberate attacks against the code, run after the previous round's fixes. Holes are listed only after they're fixed, and each fix comes with a test that proves it.
 
+## Round 83 (December 2026): a stronger lying-server guard
+
+`blocks/ledger-quorum.js` was compared line by line with a newer copy of itself, and replaced by it. Measured against the copy that was here, 13 of the 40 attacks now in `test/attacks78.test.js` got through.
+
+What got through before:
+
+- A list that comes in pages. The guard compared page by page and followed the first server's paging cursor, so a lying first server could end an account's history or its list of escrows after the first page and the answer still came back as agreed by both servers. Each server is now paged to the end on its own, and the complete lists must match.
+- A server stuck in the past. A server could name an old ledger as its latest, or one it hadn't validated, and every read was pinned to it. Each server's latest validated ledger must now be within 2 minutes of this computer's clock and within 10 ledgers of the others.
+- The wrong transaction. A sent transaction was identified by the hash the first server reported. It is now identified by the hash of the signed bytes, worked out locally; every server must show that exact transaction, from the same account, in the same ledger. An unsigned transaction is refused, since its hash can't be known before it is sent.
+
+One change for callers: `submitAndWait` and `submit` on a quorum client take a signed transaction blob only. Every block here already signs first.
+
 ## Round 82 (December 2026): garbage in
 
 A sweep before more add-ons are opened up: every exported function of every block was called with hostile arguments and hostile servers. About 7,000 calls. No function hung, poisoned `Object.prototype`, or answered "yes" to garbage where that would matter.
