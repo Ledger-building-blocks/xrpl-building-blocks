@@ -51,6 +51,15 @@ export async function officialListOnLedger(client, rootAddress, maxPages = 50) {
     }
     marker = r.result.marker; if (!marker) break;
   }
+  if (marker) {
+    // outside round (Dec 22): past the read limit (strangers can fill any history), the root's own chain is read. This
+    // file stays standalone: own-newest.js (and own-chain.js) are loaded only here; without them this fails closed
+    const ownNewestOr = (await import("./own-newest.js")).ownNewestOr;
+    for (const t of await ownNewestOr(client, rootAddress, "the root account's history is too long to find its official list")) {
+      const tx = t.tx_json; if (!tx.Memos || t.meta.TransactionResult !== "tesSUCCESS") continue;
+      try { const m = JSON.parse(domainFromHex(tx.Memos[0].Memo.MemoData)); if (m.t === "official-accounts" && Array.isArray(m.a)) return m.a; } catch (_) { /* not the list */ }
+    }
+  }
   return null;
 }
 /* The root address itself must NEVER come from the website: in a DNS hijack (Squarespace, July 2024) the attacker
