@@ -163,7 +163,7 @@ const BIG = 10200;   // past every read limit used below
   const inv = await pgp.invoiceIdFor(nftId);
   c.send(payer, { TransactionType: "Payment", Destination: partner, Amount: "1000000", InvoiceID: inv });
   const again = payer.sign({ TransactionType: "Payment", Account: payer.address, Destination: partner, Amount: "1000000", InvoiceID: inv, Fee: "12", Sequence: 99, LastLedgerSequence: 999999 });
-  const opts = { proofIssuer: issuer, maxPages: 2, confirm: async () => true }, before = await pgp.verifyPayout(c, { proofNftId: nftId, blob: again.tx_blob }, opts);
+  const opts = { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: issuer, maxPages: 2, confirm: async () => true }, before = await pgp.verifyPayout(c, { proofNftId: nftId, blob: again.tx_blob }, opts);
   c.flood(payer.address, 600);
   await attack("flood", "A stranger fills the payer's history: the check for an earlier payment of this proof can't finish (every payout refused)", async () =>
     (await pgp.verifyPayout(c, { proofNftId: nftId, blob: again.tx_blob }, opts)).reason !== before.reason);
@@ -179,7 +179,7 @@ const BIG = 10200;   // past every read limit used below
     meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 1 }, hash: hex(32), ledger_index: c.hist.at(-1).ledger_index, validated: true });
   c.send(org, { TransactionType: "EscrowCreate", Destination: partner, Amount: "1000000", Condition: "A0258020" + hex(32) + "810120", CancelAfter: 900000000, Memos: peMemo });
   const second = c.hist.at(-1); c.escrows.set(`${org.address}:${second.tx_json.Sequence}`, { LedgerEntryType: "Escrow", Destination: partner, PreviousTxnID: second.hash, index: hex(32) });
-  const run = () => pe.checkEscrowDelivery(c, { owner: org.address, sequence: second.tx_json.Sequence, confirm: async () => true, maxPages: 2 });
+  const run = () => pe.checkEscrowDelivery(c, { requirePhoto: false, owner: org.address, sequence: second.tx_json.Sequence, confirm: async () => true, maxPages: 2 });
   const beforeFlood = await run(); c.flood(org.address, 600);
   await control("Unflooded, the second escrow is refused: the delivery was already paid", async () => /already paid/.test(beforeFlood.reason));
   await attack("flood", "Someone else released the first escrow, the organization's history is filled: the second escrow passes as the only one", async () => (await run()).ok === true);

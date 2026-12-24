@@ -22,7 +22,7 @@ for (let i = 0; i < 4000; i++) {
   { let tbl = null; const ents = [];
     for (const raw of lines) { const l = raw.replace(/^\uFEFF/, "").replace(/#.*$/, "").trim(); if (!l) continue;
       if (/^\[\[.*\]\]$/.test(l)) { tbl = l === "[[ACCOUNTS]]" ? {} : null; if (tbl) ents.push(tbl); continue; }
-      const m = l.match(/^(\w+)\s*=\s*"([^"]*)"/); if (m && tbl) tbl[m[1].toLowerCase()] = m[2]; }
+      const m = l.match(/^(\w+)\s*=\s*"([^"]*)"/); if (m && tbl) tbl[m[1]] = m[2]; }   // keys are case-sensitive in TOML (round 84: ADDRESS is not address)
     for (const e of ents) if (e.address && (!e.network || e.network.toLowerCase() === "main")) listedMain.add(e.address); }
   const dom = pick(["example.org", "XRPL Building Blocks.org", "example.org.", "example.org\u0000", "relіefchain.org", "evil.example", ""]);
   const r = official.verifyOfficialAddress(who, { tomlText: lines.join(pick(["\n", "\r\n"])), ledgerDomainHex: hex(dom), expectedDomain: "example.org" });

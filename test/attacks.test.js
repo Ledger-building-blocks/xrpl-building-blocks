@@ -55,7 +55,7 @@ const t0 = Date.parse("2026-12-01T12:00:00Z"), later = t0 + 8 * 86400e3;
 async function approved(pay, extra = {}) {
   const prop = await gov.createProposal(pay, { reason: "Pay partner for delivery D-1", nowMs: t0, ...extra });
   const board = Array.from({ length: 7 }, () => W().address);
-  const votes = board.slice(0, 5).map(m => ({ member: m, proposalId: prop.id, approve: true }));
+  const votes = board.slice(0, 5).map((m, i) => ({ member: m, proposalId: prop.id, approve: true, atMs: t0 + 3600e3 + i * 1000 }));
   return { prop, board, votes };
 }
 const partner = W().address, thief = W().address, tr = W().address;
@@ -118,7 +118,7 @@ await attack("donation page", "Hacked website shows the thief's address; thief a
   const toml = `[[ACCOUNTS]]\naddress = "${thief}"\n`;                     // attacker controls the website
   const dom = Buffer.from("example.org").toString("hex");              // and his own account's Domain field
   const opts = { tomlText: toml, ledgerDomainHex: dom, expectedDomain: "example.org" };
-  const c = fakeLedger(); c.txs[realRoot] = [{ hash: "R", tx_json: { Account: realRoot, TransactionType: "AccountSet", Memos: official.officialListMemo([W().address]) } }];
+  const c = fakeLedger(); c.txs[realRoot] = [{ hash: "R", meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500, tx_json: { Account: realRoot, TransactionType: "AccountSet", Memos: official.officialListMemo([W().address]) } }];
   return (await official.verifyAgainstRoot(c, thief, { ...opts, rootAddress: realRoot, pinnedRoots: [realRoot] })).ok;
 });
 
@@ -134,7 +134,7 @@ await attack("proof escrow", "The paying org mints its own proof and simply writ
   await pod.mintProof(c, org, rec);
   // the verifier checks the recipient's code against the secret only it and the recipient hold
   const secret = "482913", confirm = async rec => rec.code === secret;
-  return (await pe.checkDelivery(c, { deliveryId: "D-9", proofIssuer: org.address, minValue: 5, confirm })).ok;
+  return (await pe.checkDelivery(c, { requirePhoto: false, deliveryId: "D-9", proofIssuer: org.address, minValue: 5, confirm })).ok;
 });
 await attack("proof escrow", "Replay a verifier's approval from an old escrow on a new one", async () => {
   const c = fakeLedger(), a = await escrowSetup(c);
@@ -175,7 +175,7 @@ await attack("pallets", "Photocopied or invented pallet code", async () => palle
 await attack("payout", "Bind a presigned payout to a proof that doesn't exist", async () => {
   const c = fakeLedger(), payer = W();
   const pre = await gate.presignPayout(c, payer, { destination: partner, amount: "1000000", proofNftId: "NOPE" });
-  return (await gate.verifyPayout(c, pre, { proofIssuer: payer.address })).ok;
+  return (await gate.verifyPayout(c, pre, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: payer.address })).ok;
 });
 
 /* ===================== gaming votes and identity ===================== */
@@ -187,11 +187,11 @@ await attack("donor ID", "Same person signs up twice by spelling the name differ
 });
 await attack("voting", "Vote with a card after its wallet was replaced", async () => {
   const reg = card.createCardRegistry(); (card.registerCard(reg, "ID1", { address: "rNEW", nftId: "N" }), card.addGift(reg, "ID1", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
-  return card.tallyVotes([{ donorId: "ID1", address: "rOLD", choice: "A" }], new Set(["ID1"]), reg, { snapshotMs: Date.now() + 864e5 }).counted > 0;
+  return card.tallyVotes([{ donorId: "ID1", address: "rOLD", choice: "A" }], new Set(["ID1"]), reg, { snapshotMs: Date.now() - 1 }).counted > 0;
 });
 await attack("voting", "Vote with an ID that wasn't eligible at the snapshot", async () => {
   const reg = card.createCardRegistry(); (card.registerCard(reg, "ID2", { address: "rA", nftId: "N" }), card.addGift(reg, "ID2", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
-  return card.tallyVotes([{ donorId: "ID2", address: "rA", choice: "A" }], new Set(), reg, { snapshotMs: Date.now() + 864e5 }).counted > 0;
+  return card.tallyVotes([{ donorId: "ID2", address: "rA", choice: "A" }], new Set(), reg, { snapshotMs: Date.now() - 1 }).counted > 0;
 });
 
 /* ===================== gaming prices and the treasury ===================== */
@@ -224,7 +224,7 @@ console.log("");
 await control("Approved payout, unchanged, after the wait", async () => { const { prop, board, votes } = await approved(pay); return (await gov.gateCheck(gov.withProposal(pay, prop), prop, votes, board, { ...H(board), postedAtMs: t0, nowMs: later })).ok; });
 await control("Verified disaster payout after 24 hours", async () => { const { prop, board, votes } = await approved(pay, { disasterDeclaration: "FEMA-4834-DR" }); return (await gov.gateCheck(gov.withProposal(pay, prop), prop, votes, board, { ...H(board), postedAtMs: t0, nowMs: t0 + 25 * 3600e3, disasterVerified: true })).ok; });
 await control("Honest gift Batch: program wallet co-signs its reserve and ops shares", async () => { const c = fakeLedger(); const r = await split.settleGift(c, { source: W(), program: W(), reserveAddr: W().address, opsAddr: W().address, amount: 100, shares: { reserve: 0.03, ops: 0.07 }, makeAmount: v => xrpl.xrpToDrops(String(v)) }); return r.batched; });
-await control("Official address listed by the root account, the toml and the Domain", async () => { const root = W().address, real = W().address, c = fakeLedger(); c.txs[root] = [{ hash: "R", tx_json: { Account: root, TransactionType: "AccountSet", Memos: official.officialListMemo([real]) } }];
+await control("Official address listed by the root account, the toml and the Domain", async () => { const root = W().address, real = W().address, c = fakeLedger(); c.txs[root] = [{ hash: "R", meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500, tx_json: { Account: root, TransactionType: "AccountSet", Memos: official.officialListMemo([real]) } }];
   const base = c.request.bind(c);   // a real root: old, board multisig, master key off
   c.request = async q => q.account === root && q.command === "account_info" ? { result: { account_data: { Account: root, Flags: 0x00100000 } } }
     : q.account === root && q.command === "account_objects" ? { result: { account_objects: [{ LedgerEntryType: "SignerList", SignerQuorum: 4, SignerEntries: Array.from({ length: 7 }, () => ({ SignerEntry: { Account: W().address, SignerWeight: 1 } })) }] } }
@@ -232,7 +232,7 @@ await control("Official address listed by the root account, the toml and the Dom
     : base(q);
   return (await official.verifyAgainstRoot(c, real, { rootAddress: root, pinnedRoots: [root], tomlText: `[[ACCOUNTS]]\naddress = "${real}"\n`, ledgerDomainHex: Buffer.from("example.org").toString("hex"), expectedDomain: "example.org" })).ok; });
 await control("Real delivery: the verifier's own code check passes", async () => { const c = fakeLedger(), org = W(); const rec = await pod.buildProofRecord({ deliveryId: "D-1", profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true }); rec.code = "482913"; await pod.mintProof(c, org, rec);
-  return (await pe.checkDelivery(c, { deliveryId: "D-1", proofIssuer: org.address, minValue: 5, confirm: async r => r.code === "482913" })).ok; });
+  return (await pe.checkDelivery(c, { requirePhoto: false, deliveryId: "D-1", proofIssuer: org.address, minValue: 5, confirm: async r => r.code === "482913" })).ok; });
 await control("Honest 2-of-3 release despite one garbage share", async () => { const c = fakeLedger(), a = await escrowSetup(c);
   await pe.attest(c, a.vs[0], { owner: a.lock.owner, sequence: a.lock.sequence, share: { x: 1, y: "ZZ" }, proofNft: "X", condition: a.d.condition }); await pe.attest(c, a.vs[1], { owner: a.lock.owner, sequence: a.lock.sequence, share: a.d.shares[1], proofNft: "X", condition: a.d.condition }); await pe.attest(c, a.vs[2], { owner: a.lock.owner, sequence: a.lock.sequence, share: a.d.shares[2], proofNft: "X", condition: a.d.condition });
   return (await pe.releaseIfApproved(c, a.p, { owner: a.lock.owner, sequence: a.lock.sequence, condition: a.d.condition, verifiers: a.vs.map(v => v.address), k: 2 })).released; });

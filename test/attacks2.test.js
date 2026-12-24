@@ -103,14 +103,14 @@ await attack("proof escrow", "Bury the real proof under 500 junk NFTs so checker
   for (let i = 0; i < 500; i++) c.nfts[org.address] = [...(c.nfts[org.address] || []), { NFTokenID: "J" + i, NFTokenTaxon: 1, URI: "" }];
   const rec = await pod.buildProofRecord({ deliveryId: "D-77", profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true }); rec.code = "1";
   c.nfts[org.address].push({ NFTokenID: "REAL", NFTokenTaxon: pod.TAXON_PROOF, URI: xrpl.convertStringToHex(JSON.stringify(rec)), Issuer: org.address });
-  const r = await pe.checkDelivery(c, { deliveryId: "D-77", proofIssuer: org.address, minValue: 5, confirm: async x => x.code === "1" });
+  const r = await pe.checkDelivery(c, { requirePhoto: false, deliveryId: "D-77", proofIssuer: org.address, minValue: 5, confirm: async x => x.code === "1" });
   return !r.ok;   // got through = a real delivery couldn't be paid (denial of service)
 });
 await attack("proof escrow", "Two proofs for the same delivery: a cheap fake minted first with a bigger value", async () => {
   const c = ledger(), org = W();
   const fake = { t: "pod", id: "D-5", v: 9999, s: 0, code: "WRONG" }, real = { t: "pod", id: "D-5", v: 100, s: 0, code: "777" };
   c.nfts[org.address] = [fake, real].map((r, i) => ({ NFTokenID: "N" + i, NFTokenTaxon: pod.TAXON_PROOF, URI: xrpl.convertStringToHex(JSON.stringify(r)), Issuer: org.address }));
-  const r = await pe.checkDelivery(c, { deliveryId: "D-5", proofIssuer: org.address, minValue: 100, confirm: async x => x.code === "777" });
+  const r = await pe.checkDelivery(c, { requirePhoto: false, deliveryId: "D-5", proofIssuer: org.address, minValue: 100, confirm: async x => x.code === "777" });
   return !r.ok;   // got through = the honest proof was ignored because a fake came first
 });
 
@@ -159,13 +159,13 @@ await attack("alerts", "Drain in 30 small payouts, each under the 5% alarm", asy
 /* ---------- official list ---------- */
 await attack("donation page", "Thief SENDS a payment to the root account carrying a fake 'official list' memo", async () => {
   const root = W().address, c = ledger();
-  c.txs[root] = [{ hash: "F", tx_json: { TransactionType: "Payment", Account: thief, Destination: root, Amount: "1", Memos: official.officialListMemo([thief]) }, meta: { TransactionResult: "tesSUCCESS" } }];
+  c.txs[root] = [{ hash: "F", tx_json: { TransactionType: "Payment", Account: thief, Destination: root, Amount: "1", Memos: official.officialListMemo([thief]) }, meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500 }];
   return (await official.verifyAgainstRoot(c, thief, { rootAddress: root, pinnedRoots: [root], tomlText: `[[ACCOUNTS]]\naddress = "${thief}"\n`, ledgerDomainHex: Buffer.from("x.org").toString("hex"), expectedDomain: "x.org" })).ok;
 });
 await attack("donation page", "Spam the root account with 300 dust payments so the real list scrolls out of view", async () => {
   const root = W().address, real = W().address, c = ledger();
   c.txs[root] = [...Array.from({ length: 300 }, (_, i) => ({ hash: "D" + i, tx_json: { TransactionType: "Payment", Account: W().address, Destination: root, Amount: "1" }, meta: { TransactionResult: "tesSUCCESS" } })),
-    { hash: "R", tx_json: { TransactionType: "AccountSet", Account: root, Memos: official.officialListMemo([real]) }, meta: { TransactionResult: "tesSUCCESS" } }];
+    { hash: "R", tx_json: { TransactionType: "AccountSet", Account: root, Memos: official.officialListMemo([real]) }, meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500 }];
   const base = c.request.bind(c);   // a real root: old, board multisig, master key off
   c.request = async q => q.account === root && q.command === "account_info" ? { result: { account_data: { Account: root, Flags: 0x00100000 } } }
     : q.account === root && q.command === "account_objects" ? { result: { account_objects: [{ LedgerEntryType: "SignerList", SignerQuorum: 4, SignerEntries: Array.from({ length: 7 }, () => ({ SignerEntry: { Account: W().address, SignerWeight: 1 } })) }] } }

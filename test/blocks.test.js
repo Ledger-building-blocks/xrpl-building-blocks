@@ -71,9 +71,9 @@ await t("proof-gated payout: verify needs the proof and the InvoiceID binding", 
   const orig = c.request.bind(c);   // the proof on the ledger names the partner who delivered
   c.request = async r => r.command === "account_nfts" ? { result: { account_nfts: [{ NFTokenID: "PROOF1", NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify({ t: "pod", s: 0, pa: partner.address })), Issuer: payer.address }] } } : orig(r);
   const pre = await gate.presignPayout(c, payer, { destination: partner.address, amount: "1000000", proofNftId: "PROOF1" });
-  assert.deepEqual(await gate.verifyPayout(c, pre, { proofIssuer: payer.address, confirm: async () => true }), { ok: true });
-  assert.equal((await gate.verifyPayout(c, { ...pre, proofNftId: "OTHER" }, { proofIssuer: payer.address, confirm: async () => true })).ok, false);
-  assert.ok(await gate.settlePayout(c, pre, { proofIssuer: payer.address, confirm: async () => true }));
+  assert.deepEqual(await gate.verifyPayout(c, pre, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: payer.address, confirm: async () => true }), { ok: true });
+  assert.equal((await gate.verifyPayout(c, { ...pre, proofNftId: "OTHER" }, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: payer.address, confirm: async () => true })).ok, false);
+  assert.ok(await gate.settlePayout(c, pre, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: payer.address, confirm: async () => true }));
   await assert.rejects(gate.settlePayout(c, pre), /checked at the moment it is paid/);
   const cond = await gate.makeCondition(); assert.match(cond.condition, /^A0258020[0-9A-F]{64}810120$/);
 });
@@ -141,13 +141,13 @@ await t("proof escrow: 3 of 5 independent verifiers release; no proof, self-repo
   const lock = await pe.lockForDelivery(c, org, { partner: partner.address, amount: "1360000000", condition: dealer.condition,
     requirement: { deliveryId: "D-77", proofIssuer: org.address, verifiers: vAddr, k: 3 } });
   const want = { owner: lock.owner, sequence: lock.sequence, condition: dealer.condition, verifiers: vAddr, k: 3 };
-  assert.equal((await pe.checkDelivery(c, { deliveryId: "D-77", proofIssuer: org.address, confirm: async () => true })).ok, false);       // nothing yet
+  assert.equal((await pe.checkDelivery(c, { requirePhoto: false, deliveryId: "D-77", proofIssuer: org.address, confirm: async () => true })).ok, false);       // nothing yet
   const selfRec = await pod.buildProofRecord({ deliveryId: "D-77", profile: "bulk", goods: "water", value: 1360 });
   await pod.mintProof(c, org, selfRec);
-  assert.match((await pe.checkDelivery(c, { deliveryId: "D-77", proofIssuer: org.address, confirm: async () => true })).reason, /self-reported/);
+  assert.match((await pe.checkDelivery(c, { requirePhoto: false, deliveryId: "D-77", proofIssuer: org.address, confirm: async () => true })).reason, /self-reported/);
   const goodRec = await pod.buildProofRecord({ deliveryId: "D-78", profile: "bulk", goods: "water", value: 1360, confirmations: [{ type: "site_lead_code" }], verifyConfirmation: () => true });
   await pod.mintProof(c, org, goodRec);
-  const chk = await pe.checkDelivery(c, { deliveryId: "D-78", proofIssuer: org.address, minValue: 1360, confirm: async r => r.id === "D-78" }); assert.equal(chk.ok, true);
+  const chk = await pe.checkDelivery(c, { requirePhoto: false, deliveryId: "D-78", proofIssuer: org.address, minValue: 1360, confirm: async r => r.id === "D-78" }); assert.equal(chk.ok, true);
   // forged share from a verifier → rebuild fails, nothing released
   await pe.attest(c, verifiers[0], { owner: lock.owner, sequence: lock.sequence, share: dealer.shares[0], proofNft: chk.proof, condition: dealer.condition });
   await pe.attest(c, verifiers[1], { owner: lock.owner, sequence: lock.sequence, share: dealer.shares[1], proofNft: chk.proof, condition: dealer.condition });
@@ -205,14 +205,14 @@ await t("donor card rules: one card per person, replacement, chargebacks, revoca
   const wB = W(); const kB = await card.mintCard(c, iss, wB, { t: "card" }); (card.registerCard(reg, idB, { address: wB.address, nftId: kB.nftId }), card.addGift(reg, idB, { usd: 900, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
   const snap = new Set([idA, idB]);
   const votes = [{ donorId: idA, address: w1.address, choice: "A" }, { donorId: idA, address: w2.address, choice: "B" }, { donorId: idB, address: wB.address, choice: "A" }, { donorId: "ghost", address: "rG", choice: "A" }];
-  let res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() + 864e5 });   // the $200 refund dropped idA below the $250 minimum: no vote
+  let res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() - 1 });   // the $200 refund dropped idA below the $250 minimum: no vote
   assert.deepEqual(res.totals, { A: 1 }); assert.equal(res.rejected.length, 3);
   card.addGift(reg, idA, { usd: 250, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") });   // a new $250 gift puts idA back above the minimum
-  res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() + 864e5 });
+  res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() - 1 });
   assert.deepEqual(res.totals, { B: 1, A: 1 }); assert.equal(res.rejected.length, 2);
   await assert.rejects(card.revokeWithReason(c, iss, reg, idB, {}), /reason/);
   await card.revokeWithReason(c, iss, reg, idB, { reason: "stolen card used for chargeback fraud" });
-  res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() + 864e5 }); assert.deepEqual(res.totals, { B: 1 });
+  res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() - 1 }); assert.deepEqual(res.totals, { B: 1 });
 });
 await t("board succession: weighted list survives 3 lost members, recovery keys alone can't sign, heartbeats", async () => {
   assert.deepEqual(board.auditLayout(), []);
@@ -257,7 +257,7 @@ await t("governance gate: propose, vote, wait, then board + 2-of-3 threshold gat
   const prop = await gov.createProposal(pay, { reason: "Hurricane rebuild milestone 2", nowMs: t0 });
   const payX = gov.withProposal(pay, prop);
   assert.equal(prop.kind, "payout");
-  const votes = B.slice(0, 4).map(m => ({ member: m, proposalId: prop.id, approve: true }));
+  const votes = B.slice(0, 4).map((m, i) => ({ member: m, proposalId: prop.id, approve: true, atMs: t0 + 3600e3 + i * 1000 }));
   const O = (x = {}) => T.opts({ postedAtMs: t0, nowMs: t0 + 73 * 3600e3, ...x });
   // services check independently
   assert.match((await gov.gateCheck(payX, prop, votes, B, O({ nowMs: t0 + 10 * 3600e3 }))).reasons.join(), /waiting period/);
@@ -283,7 +283,7 @@ await t("governance gate: propose, vote, wait, then board + 2-of-3 threshold gat
   const sl = { TransactionType: "SignerListSet", Account: T.tr, ...T.list };
   const p2 = await gov.createProposal(sl, { reason: "Replace member 3", nowMs: t0 });
   assert.equal(p2.kind, "signerChange");
-  const v5 = B.slice(0, 5).map(m => ({ member: m, proposalId: p2.id, approve: true }));
+  const v5 = B.slice(0, 5).map((m, i) => ({ member: m, proposalId: p2.id, approve: true, atMs: t0 + 3600e3 + i * 1000 }));
   assert.equal((await gov.gateCheck(gov.withProposal(sl, p2), p2, v5, B, O({ nowMs: t0 + 100 * 3600e3 }))).ok, false);
   assert.equal((await gov.gateCheck(gov.withProposal(sl, p2), p2, v5, B, O({ nowMs: t0 + 169 * 3600e3 }))).ok, true);
   await assert.rejects(gov.createProposal(pay, {}), /reason/);

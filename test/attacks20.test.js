@@ -15,14 +15,14 @@ await attack("gift split", "Negative share (-50%) to make the 'aid' part bigger 
 await attack("official list", "A Testnet address from the organization's file accepted for real mainnet donations", async () => official.verifyOfficialAddress(TESTNET, { tomlText: toml, ledgerDomainHex: dom, expectedDomain: "example.org", network: "main" }).ok);
 await attack("votes", "Votes for an option that isn't on the ballot are counted", async () => {
   const reg = card.createCardRegistry(); (card.registerCard(reg, "p1", { address: "rA", nftId: "N" }), card.addGift(reg, "p1", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
-  return (card.tallyVotes([{ donorId: "p1", address: "rA", choice: "Z" }], new Set(["p1"]), reg, { snapshotMs: Date.now() + 864e5,  ballot: ["A", "B"] }).totals.Z || 0) > 0;
+  return (card.tallyVotes([{ donorId: "p1", address: "rA", choice: "Z" }], new Set(["p1"]), reg, { snapshotMs: Date.now() - 1,  ballot: ["A", "B"] }).totals.Z || 0) > 0;
 });
 await attack("ladder", "A ladder planned for a NaN or negative total produces slices to lock", async () => vault.planLadder(NaN).length > 0 || vault.planLadder(-5).length > 0);
 
 await control("Normal 3% + 7% split", async () => { const s = split.splitAmounts(100, { reserve: 0.03, ops: 0.07 }); return s.aid === 90 && s.reserve === 3 && s.ops === 7; });
 await control("Mainnet address from the file is accepted", async () => official.verifyOfficialAddress(REAL, { tomlText: toml, ledgerDomainHex: dom, expectedDomain: "example.org", network: "main" }).ok);
 await control("Vote for a real option counts", async () => { const reg = card.createCardRegistry(); (card.registerCard(reg, "p1", { address: "rA", nftId: "N" }), card.addGift(reg, "p1", { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }));
-  return card.tallyVotes([{ donorId: "p1", address: "rA", choice: "A" }], new Set(["p1"]), reg, { snapshotMs: Date.now() + 864e5,  ballot: ["A", "B"] }).totals.A === 1; });
+  return card.tallyVotes([{ donorId: "p1", address: "rA", choice: "A" }], new Set(["p1"]), reg, { snapshotMs: Date.now() - 1,  ballot: ["A", "B"] }).totals.A === 1; });
 await control("Normal 12-month ladder", async () => vault.planLadder(1200000).length === 12);
 const t = results.filter(v => v !== "BLOCKED").length, b = controls.filter(x => !x).length;
 console.log(`\n${results.length} round-20 attacks: ${results.length - t} blocked, ${t} got through · ${controls.length} honest checks: ${controls.length - b} work`);

@@ -32,7 +32,7 @@ async function afterError(client, hash, lastLedger, e) {
 async function submit(client, wallet, tx) {
   const prepared = await client.autofill(tx);
   // a congested network or a lying server can ask for a huge fee: refuse above the limit instead of paying it
-  if (!(Number(prepared.Fee) <= MAX_FEE_DROPS)) throw new Error(`fee ${prepared.Fee} drops is above the ${MAX_FEE_DROPS}-drop limit: the network is congested or the server is misbehaving; try again later`);
+  if (!(/^\d{1,12}$/.test(String(prepared.Fee)) && Number(prepared.Fee) <= MAX_FEE_DROPS)) throw new Error(`fee ${prepared.Fee} drops is above the ${MAX_FEE_DROPS}-drop limit: the network is congested or the server is misbehaving; try again later`);
   const signed = wallet.sign(prepared);
   let res;
   try { res = await client.submitAndWait(signed.tx_blob); }
@@ -53,8 +53,10 @@ export function innerPayment(from, to, amount, memo, extra = {}) {
 }
 /** Amounts for a split. shares: { reserve: 0.03, ops: 0.07 } — the rest is aid and stays in the program wallet. */
 export function splitAmounts(total, shares) {
-  const ok = v => Number.isFinite(v) && v >= 0;
-  if (!(total > 0) || !ok(shares.reserve) || !ok(shares.ops) || shares.reserve + shares.ops > 1) throw new Error("split shares must be 0 or more and add up to at most 100%");
+  const ok = v => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  // outside review (Dec 24): a total of 1e999 (Infinity) passed "total > 0" and came back as { NaN, Infinity }
+  if (!(typeof total === "number" && Number.isFinite(total) && total > 0)) throw new Error("the total to split must be a plain number above zero");
+  if (!shares || !ok(shares.reserve) || !ok(shares.ops) || shares.reserve + shares.ops > 1) throw new Error("split shares must be 0 or more and add up to at most 100%");
   // round the reserve and operations cuts DOWN (never up), so rounding can only ever favour aid (Balancer, Nov 2025:
   // tiny rounding steps repeated many times moved value the rules said couldn't move)
   const down = v => Math.floor(v * 100 + 1e-9) / 100;
@@ -70,7 +72,12 @@ const sameAsset = (a, b) => typeof a === "string" || a === "XRP" ? typeof b === 
   : !!(b && typeof b === "object") && (a.mpt_issuance_id != null || b.mpt_issuance_id != null
     ? typeof a.mpt_issuance_id === "string" && a.mpt_issuance_id === b.mpt_issuance_id
     : typeof a.currency === "string" && a.currency === b.currency && a.issuer === b.issuer);
-const amt = a => typeof a === "string" ? Number(a) : Number(a.value);
+// Outside review (Dec 24): amounts were read with Number(), so "abc" or a missing value became NaN, and NaN compares
+// false with everything: the "gift is too small" test never fired and the co-signer said yes to no gift at all. A
+// negative "gift" also cancelled a real one. Now an amount is a plain positive number or it is NaN, and NaN is refused.
+const amt = a => typeof a === "string" ? (/^\d{1,17}$/.test(a) ? Number(a) : NaN)
+  : a && typeof a === "object" && typeof a.value === "string" && /^\d+(\.\d+)?$/.test(a.value) ? Number(a.value) : NaN;
+const plain = v => typeof v === "number" && Number.isFinite(v) && v > 0;
 /* rules: {
      minIn:    the gift the co-signer must RECEIVE in this same Batch (amount in the asset's units), required
      asset:    a sample amount of the one asset allowed (XRP drops string, or {currency, issuer}), required
@@ -79,14 +86,20 @@ const amt = a => typeof a === "string" ? Number(a) : Number(a.value);
 export function checkBatchForCosign(batch, cosigner, rules) {
   const reasons = [], { minIn, asset, expected } = rules || {};
   if (minIn == null || asset == null || !Array.isArray(expected)) return { ok: false, reasons: ["co-sign rules must state the incoming gift, the asset and the exact payouts"] };
-  if (((batch.Flags || 0) & 0x000F0000) !== TF_ALL_OR_NOTHING) reasons.push("the Batch must be all-or-nothing");
+  const min = typeof minIn === "string" && /^\d+(\.\d+)?$/.test(minIn) ? Number(minIn) : minIn;
+  if (!plain(min)) return { ok: false, reasons: ["co-sign rules: the gift the co-signer must receive (minIn) must be a plain number above zero"] };
+  if (expected.some(e => !e || typeof e.to !== "string" || !plain(typeof e.amount === "string" && /^\d+(\.\d+)?$/.test(e.amount) ? Number(e.amount) : e.amount))) return { ok: false, reasons: ["co-sign rules: every expected payout needs an address and a plain amount above zero"] };
+  if (!batch || typeof batch !== "object" || !Array.isArray(batch.RawTransactions) || !batch.RawTransactions.length) return { ok: false, reasons: ["the Batch carries no transactions"] };
+  if (((Number.isInteger(batch.Flags) ? batch.Flags : 0) & 0x000F0000) !== TF_ALL_OR_NOTHING) reasons.push("the Batch must be all-or-nothing");
   let gotIn = 0; const left = expected.map(e => ({ ...e }));
-  for (const r of batch.RawTransactions || []) {
-    const t = r.RawTransaction;
+  for (const r of batch.RawTransactions) {
+    const t = r && r.RawTransaction;
+    if (!t || typeof t !== "object") { reasons.push("an entry in the Batch isn't a transaction"); continue; }
     if (t.Account !== cosigner) {
       // anything from another account must be a plain gift to the co-signer: no side transactions riding along
       // (the Feb 2026 batch bug used extra inner transactions from a newly created account)
-      if (t.TransactionType === "Payment" && t.Destination === cosigner && sameAsset(asset, t.Amount) && !t.SendMax && !t.Paths && !t.DeliverMin && !(((t.Flags || 0) & ~TF_INNER_BATCH) !== 0)) gotIn += amt(t.Amount);
+      if (t.TransactionType === "Payment" && t.Destination === cosigner && sameAsset(asset, t.Amount) && !t.SendMax && !t.Paths && !t.DeliverMin && !(((t.Flags || 0) & ~TF_INNER_BATCH) !== 0)) {
+        if (plain(amt(t.Amount))) gotIn += amt(t.Amount); else reasons.push(`a gift from ${t.Account} has an amount that isn't a plain number above zero`); }
       else reasons.push(`a ${t.TransactionType} from ${t.Account} rides along in the batch: only gifts to the co-signer are allowed`);
       continue;
     }
@@ -95,10 +108,12 @@ export function checkBatchForCosign(batch, cosigner, rules) {
     if (t.SendMax || t.Paths || t.DeliverMin || t.DestinationTag != null) reasons.push("extra payment fields (SendMax, Paths, DeliverMin, DestinationTag) aren't allowed");
     if (((t.Flags || 0) & ~TF_INNER_BATCH) !== 0) reasons.push("payment flags other than the batch flag aren't allowed");
     const i = left.findIndex(e => e.to === t.Destination && Math.abs(Number(e.amount) - amt(t.Amount)) < 1e-9);
-    if (i < 0) reasons.push(`unexpected payout: ${amt(t.Amount)} to ${t.Destination}`); else left.splice(i, 1);
+    if (!plain(amt(t.Amount))) reasons.push(`a payout to ${t.Destination} has an amount that isn't a plain number above zero`);
+    else if (i < 0) reasons.push(`unexpected payout: ${amt(t.Amount)} to ${t.Destination}`); else left.splice(i, 1);
   }
   if (left.length) reasons.push(`missing expected payout(s) to ${left.map(e => e.to).join(", ")}`);
-  if (gotIn + 1e-9 < Number(minIn)) reasons.push(`the gift into the co-signer is ${gotIn}, less than the required ${minIn}`);
+  // written so that anything that isn't a real "enough" (NaN included) is a refusal
+  if (!(gotIn + 1e-9 >= min)) reasons.push(`the gift into the co-signer is ${gotIn}, less than the required ${min}`);
   return { ok: reasons.length === 0, reasons };
 }
 /** Submit inner payments as one Batch. outer signs; coSigners are the other accounts with inner transactions.

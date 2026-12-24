@@ -20,7 +20,7 @@ const proof = (id, rec) => ({ NFTokenID: id, Issuer: org.address, NFTokenTaxon: 
 const presigned = async id => { const p = W(); return { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12", LastLedgerSequence: 99999 }).tx_blob, proofNftId: id }; };
 await attack("proof payout", "Organization writes 'confirmed by recipient' (s:0) into its own proof; no recipient ever confirmed, yet the payout passes", async () => {
   const id = "A".repeat(64);
-  return (await gate.verifyPayout(nftLedger([proof(id, { id: "D-1", v: 100, pa: partner, s: 0, k: ["rec"] })]), await presigned(id), { proofIssuer: org.address })).ok;
+  return (await gate.verifyPayout(nftLedger([proof(id, { id: "D-1", v: 100, pa: partner, s: 0, k: ["rec"] })]), await presigned(id), { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: org.address })).ok;
 });
 
 /* 2. paying yourself */
@@ -35,7 +35,7 @@ await attack("self-dealing", "Treasury money sent to the gatekeeper's own addres
 /* honest */
 await control("Proof whose outside confirmation the payer's facilitator re-checks itself → paid", async () => {
   const id = "B".repeat(64);
-  return (await gate.verifyPayout(nftLedger([proof(id, { id: "D-2", v: 100, pa: partner, s: 0, k: ["rec"], code: "c1" })]), await presigned(id), { proofIssuer: org.address, confirm: async rec => rec.code === "c1" })).ok;
+  return (await gate.verifyPayout(nftLedger([proof(id, { id: "D-2", v: 100, pa: partner, s: 0, k: ["rec"], code: "c1" })]), await presigned(id), { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: org.address, confirm: async rec => rec.code === "c1" })).ok;
 });
 await control("Normal payout to a partner", () => check({ TransactionType: "Payment", Account: T.tr, Destination: partner, Amount: "10000000000" }));
 

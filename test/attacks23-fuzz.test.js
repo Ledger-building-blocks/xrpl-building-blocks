@@ -41,7 +41,7 @@ for (let run = 0; run < 2000; run++) {
   const reg = card.createCardRegistry(), ids = ["a", "b", "c", "d", "e"], snap = new Set(ids.filter(() => rnd() < 0.8));
   for (const d of ids) { (card.registerCard(reg, d, { address: "r" + d, nftId: "N" + d }), card.addGift(reg, d, { usd: pick([50, 100, 500]), atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") })); if (rnd() < 0.2) { reg.get(d).revoked = true; reg.get(d).reason = "fraud"; } if (rnd() < 0.2) try { card.applyChargeback(reg, d, pick([50, 400])); } catch (_) {} }
   const votes = Array.from({ length: 10 }, () => { const d = pick([...ids, "ghost"]); return { donorId: d, address: rnd() < 0.85 ? "r" + d : "rOther", choice: pick(["A", "B", "Z"]) }; });
-  const res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() + 864e5,  ballot: ["A", "B"] });
+  const res = card.tallyVotes(votes, snap, reg, { snapshotMs: Date.now() - 1,  ballot: ["A", "B"] });
   const expect = new Map();
   for (const v of votes) { const c = reg.get(v.donorId); if (["A", "B"].includes(v.choice) && snap.has(v.donorId) && c && !c.revoked && c.address === v.address && card.votingUSD(c) >= card.VOTE_MIN_USD) expect.set(v.donorId, v.choice); }
   const totals = {}; for (const ch of expect.values()) totals[ch] = (totals[ch] || 0) + 1;

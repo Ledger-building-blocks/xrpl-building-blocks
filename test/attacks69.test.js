@@ -27,7 +27,7 @@ function server({ list = [real], validated = 100, lie = null, txResult = "tesSUC
     if (q.command === "account_objects") return { account_objects: [] };
     if (q.command === "account_lines") return { lines: [] };
     if (q.command === "account_tx") { const created = { tx_json: { TransactionType: "Payment", Account: funder, Destination: q.account, date: 1000000 }, meta: { TransactionResult: "tesSUCCESS" }, hash: "C" };
-      const lst = { tx_json: { TransactionType: "AccountSet", Account: q.account, Memos: oa.officialListMemo(list), date: 1000100 }, meta: { TransactionResult: "tesSUCCESS" }, hash: "L" };
+      const lst = { tx_json: { TransactionType: "AccountSet", Account: q.account, Memos: oa.officialListMemo(list), date: 1000100 }, meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500, hash: "L" };
       return { transactions: q.forward ? [created, lst] : [lst, created], marker: undefined }; }
     if (q.command === "tx") return { validated: true, ledger_index: 90, tx_json: { Account: SENDER.address, Sequence: 5 }, meta: { TransactionResult: txResult }, hash: q.transaction };
     throw new Error("unexpected " + q.command); };

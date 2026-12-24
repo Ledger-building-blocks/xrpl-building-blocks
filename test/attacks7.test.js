@@ -39,7 +39,7 @@ const createTx = { hash: "CREATE", TransactionType: "EscrowCreate", Account: org
 const escrowNode = { Account: org.address, Destination: partner, Amount: "100000000000", Condition: "A0258020" + "11".repeat(32) + "810120", PreviousTxnID: "CREATE" };
 await attack("delivery", "Verifier is told the escrow is for a $5 delivery to the attacker (the real one is $100,000 to the partner)", async () => {
   const L = escrowLedger({ escrows: { [org.address + ":7"]: escrowNode }, txs: { CREATE: createTx }, nfts: [proofNft({ id: "D-9", v: 5, pa: thief, s: 0 })] });
-  return (await pe.checkEscrowDelivery(L, { owner: org.address, sequence: 7, confirm: async () => true })).ok;
+  return (await pe.checkEscrowDelivery(L, { requirePhoto: false, owner: org.address, sequence: 7, confirm: async () => true })).ok;
 });
 await attack("delivery", "Organization reuses one release secret on a second escrow (one approval pays twice)", async () => {
   const L = escrowLedger({ objects: [{ LedgerEntryType: "Escrow", Account: org.address, Condition: escrowNode.Condition }] });
@@ -143,7 +143,7 @@ await attack("treasury", "A service pointed at Testnet signs a transaction that 
 /* =================== honest =================== */
 await control("Verifier reads the escrow's real amount, partner and delivery from the ledger and approves a matching proof", async () => {
   const L = escrowLedger({ escrows: { [org.address + ":7"]: escrowNode }, txs: { CREATE: createTx }, nfts: [proofNft({ id: "D-9", v: 100000, pa: partner, s: 0 })] });
-  return (await pe.checkEscrowDelivery(L, { owner: org.address, sequence: 7, confirm: async () => true })).ok;
+  return (await pe.checkEscrowDelivery(L, { requirePhoto: false, owner: org.address, sequence: 7, confirm: async () => true })).ok;
 });
 await control("Approvals found even behind 60 incoming payments", async () => {
   const d = await pe.deal(3, 2), att = (v, s) => ({ hash: "A" + s.x, tx_json: { Account: v.address, TransactionType: "AccountSet", Memos: memo({ t: "pe-ok", o: org.address, q: 7, p: "N", x: s.x, y: s.y }) }, meta: ok });

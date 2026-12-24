@@ -60,7 +60,7 @@ async function payoutCase({ rec = { id: "D1", pa: partnerP, v: 100 }, invoiceFor
     if (q.command === "account_nfts") return { result: { account_nfts: [{ NFTokenID: id, Issuer: piss, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify(rec)) }] } };
     if (q.command === "account_tx") return { result: { transactions: history } };
     throw new Error("unexpected " + q.command); } };
-  return (await pgp.verifyPayout(c, { blob, proofNftId: id }, { proofIssuer: piss, confirm })).ok;
+  return (await pgp.verifyPayout(c, { blob, proofNftId: id }, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: piss, confirm })).ok;
 }
 await attack("payout", "Payment carries the InvoiceID of a DIFFERENT proof (one proof used to justify another payment)", async () => payoutCase({ invoiceFor: nftIdOf(piss, 8) }));
 await attack("payout", "Proof record names no partner", async () => payoutCase({ rec: { id: "D1", v: 100 } }));
@@ -69,7 +69,7 @@ await attack("payout", "Payer history goes on for more pages than can be checked
   const id = nftIdOf(piss, 7), inv = await pgp.invoiceIdFor(id), blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partnerP, Amount: "1000000", InvoiceID: inv, Sequence: 1, Fee: "12", LastLedgerSequence: 99999, SigningPubKey: "" });
   const c = { async request(q) { if (q.command === "account_nfts") return { result: { account_nfts: [{ NFTokenID: id, Issuer: piss, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify({ id: "D1", pa: partnerP })) }] } };
     return { result: { transactions: [], marker: "more" } }; } };
-  return (await pgp.verifyPayout(c, { blob, proofNftId: id }, { proofIssuer: piss, confirm: async () => true, maxPages: 3 })).ok; });
+  return (await pgp.verifyPayout(c, { blob, proofNftId: id }, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: piss, confirm: async () => true, maxPages: 3 })).ok; });
 await control("Proper payout: bound to its proof, names the partner, confirmed, never paid before", async () => payoutCase());
 
 /* ---------- proof-escrow ---------- */
@@ -86,7 +86,7 @@ const terms = (node, memo) => pe.checkEscrowTerms(escrowClient(node, { Transacti
 await attack("escrow", "Escrow that names no checkers at all", async () => terms(esc(), []));
 await attack("escrow", "Escrow lists the same trusted checker twice (so 2 approvals = 1 person)", async () => terms(esc(), peMemo({ v: [vE[0], vE[0], vE[1]], k: 2 })));
 await attack("escrow", "Escrow that can't be released before it can be refunded (release date after refund date)", async () => terms(esc({ FinishAfter: nowR() + 90 * 86400 }), peMemo({ v: vE, k: 2 })));
-const dlv = (createTx, node = esc()) => pe.checkEscrowDelivery(escrowClient(node, createTx), { owner: orgE, sequence: 1, confirm: async () => true }).then(r => r.ok);
+const dlv = (createTx, node = esc()) => pe.checkEscrowDelivery(escrowClient(node, createTx), { requirePhoto: false, owner: orgE, sequence: 1, confirm: async () => true }).then(r => r.ok);
 await attack("escrow", "Verifier is pointed at an escrow whose 'create' transaction was made by someone else", async () => dlv({ TransactionType: "EscrowCreate", Account: W(), Destination: partE, Memos: peMemo({ d: "D1", pi: piss, mv: 5 }) }));
 await attack("escrow", "Escrow's requirement names no delivery", async () => dlv({ TransactionType: "EscrowCreate", Account: orgE, Destination: partE, Memos: peMemo({ pi: piss, mv: 5 }) }));
 await attack("escrow", "Escrow's requirement states no value (any tiny delivery would do)", async () => dlv({ TransactionType: "EscrowCreate", Account: orgE, Destination: partE, Memos: peMemo({ d: "D1", pi: piss }) }));
@@ -129,9 +129,9 @@ await attack("cards", "Revoking a card that doesn't exist (or twice), writing a 
 await attack("cards", "Replacing a card for someone with no card on record", async () => { await card.replaceCard(never, xrpl.Wallet.generate(), creg, "nobody", xrpl.Wallet.generate(), {}, { kycIssuer: W() }); return true; });
 await attack("cards", "Replacing a card without naming the KYC issuer (re-verification can't be checked)", async () => { await card.replaceCard(never, xrpl.Wallet.generate(), creg, "d1", xrpl.Wallet.generate(), {}, {}); return true; });
 const vreg = card.createCardRegistry(), voteFor = (id, choice) => { const a = W(); card.registerCard(vreg, id, { address: a, nftId: "N" }); card.addGift(vreg, id, { usd: 500, atMs: Date.now() - 1, method: "ledger", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }); return { donorId: id, address: a, choice }; };
-await attack("tally", "Count run with a 7-day clearing period for card money (instead of 120)", async () => { card.tallyVotes([voteFor("a", "X")], new Set(["a"]), vreg, { snapshotMs: Date.now() + 864e5,  cardClearDays: 7 }); return true; });
-await attack("tally", "Write-in vote for an option not on the ballot", async () => card.tallyVotes([voteFor("b", "My Shell Org")], new Set(["b"]), vreg, { snapshotMs: Date.now() + 864e5,  ballot: ["Org A", "Org B"] }).counted > 0);
-await attack("tally", "Vote from a card revoked after the snapshot", async () => { const v = voteFor("c", "Org A"); vreg.get("c").revoked = true; return card.tallyVotes([v], new Set(["c"]), vreg, { snapshotMs: Date.now() + 864e5,  ballot: ["Org A"] }).counted > 0; });
+await attack("tally", "Count run with a 7-day clearing period for card money (instead of 120)", async () => { card.tallyVotes([voteFor("a", "X")], new Set(["a"]), vreg, { snapshotMs: Date.now() - 1,  cardClearDays: 7 }); return true; });
+await attack("tally", "Write-in vote for an option not on the ballot", async () => card.tallyVotes([voteFor("b", "My Shell Org")], new Set(["b"]), vreg, { snapshotMs: Date.now() - 1,  ballot: ["Org A", "Org B"] }).counted > 0);
+await attack("tally", "Vote from a card revoked after the snapshot", async () => { const v = voteFor("c", "Org A"); vreg.get("c").revoked = true; return card.tallyVotes([v], new Set(["c"]), vreg, { snapshotMs: Date.now() - 1,  ballot: ["Org A"] }).counted > 0; });
 await attack("tally", "Vote-selling check run without saying when the vote was (window can't be placed)", async () => { await card.flagVoteSelling(never, [], {}); return true; });
 
 /* ---------- official addresses: the root account ---------- */
@@ -139,7 +139,7 @@ const rootOk = { info: { Account: "r", Flags: 0x00100000 }, signers: { SignerQuo
 const rootClient = (o) => ({ async request(q) {
   if (q.command === "account_info") { if (o.info instanceof Error) throw o.info; return { result: { account_data: o.info } }; }
   if (q.command === "account_objects") { if (o.signers instanceof Error) throw o.signers; return { result: { account_objects: o.signers ? [{ LedgerEntryType: "SignerList", ...o.signers }] : [] } }; }
-  if (q.command === "account_tx") { if (o.age instanceof Error) throw o.age; return { result: { transactions: q.forward ? [{ tx_json: { date: Math.floor(Date.now() / 1000) - 946684800 - o.ageDays * 86400 } }] : (o.list ? [{ tx_json: { TransactionType: "AccountSet", Account: "x", Memos: oa.officialListMemo(o.list) } }] : []) } }; }
+  if (q.command === "account_tx") { if (o.age instanceof Error) throw o.age; return { result: { transactions: q.forward ? [{ tx_json: { date: Math.floor(Date.now() / 1000) - 946684800 - o.ageDays * 86400 } }] : (o.list ? [{ tx_json: { TransactionType: "AccountSet", Account: "x", Memos: oa.officialListMemo(o.list) }, meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500 }] : []) } }; }
   throw new Error("unexpected"); } });
 const status = o => oa.rootStatus(rootClient({ ...rootOk, ...o }), W()).then(p => p.length === 0);
 await attack("root", "Root's master key is still on (one person could post a new official list)", async () => status({ info: { Flags: 0 } }));
@@ -241,7 +241,7 @@ await attack("failed tx", "Delivery escrow FAILED to lock, but reported locked",
 await attack("failed tx", "Checker's approval FAILED to post, but reported posted", async () => { const dd = await pe.deal(3, 2), fc = { ...failing, request: async q => q.command === "ledger_entry" ? { result: { node: { index: "E", Condition: dd.condition } } } : q.command === "account_tx" ? { result: { transactions: [] } } : failing.request(q) };
   return !(await refused(/tecNO_PERMISSION/, () => pe.attest(fc, w1, { owner: W(), sequence: 1, share: dd.shares[0], proofNft: "00", condition: dd.condition }))); });
 await attack("failed tx", "Proof NFT mint FAILED, but reported minted", async () => !(await refused(/tecNO_PERMISSION/, () => pod.mintProof(failing, w1, { t: "pod", id: "D1" }))));
-await attack("failed tx", "Partner payout FAILED, but reported paid", async () => !(await refused(/tecNO_PERMISSION/, () => pgp.settlePayout(failingPayout, failingPre, { proofIssuer: failingIssuer, confirm: async () => true }))));
+await attack("failed tx", "Partner payout FAILED, but reported paid", async () => !(await refused(/tecNO_PERMISSION/, () => pgp.settlePayout(failingPayout, failingPre, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: failingIssuer, confirm: async () => true }))));
 await attack("failed tx", "Payout escrow FAILED to lock / release, but reported done", async () => !((await refused(/tecNO_PERMISSION/, () => pgp.lockEscrow(failing, w1, { destination: W(), amount: "1", condition: "A0" }))) && (await refused(/tecNO_PERMISSION/, () => pgp.releaseEscrow(failing, w1, { owner: W(), sequence: 1, condition: "A0", fulfillment: "A0" })))));
 await attack("failed tx", "Plain gift split (no Batch) FAILED on the first payment, but reported done", async () => !(await refused(/tecNO_PERMISSION/, () => split.settleGift({ ...failing, request: async () => { throw new Error("notSupported"); } }, { source: w1, program: xrpl.Wallet.generate(), reserveAddr: W(), opsAddr: W(), amount: 100, shares: { reserve: 0.03, ops: 0.07 }, makeAmount: n => String(Math.round(n * 1e6)) }))));
 await attack("batch", "An extra payout in a TOKEN to a thief (not one of the expected payouts) is skipped instead of refused", async () => cos([...good(), pay(thief, { currency: "USD", issuer: thief, value: "5" })]));
@@ -263,11 +263,11 @@ await attack("gifts", "Chargeback for a donor with no card", async () => !(await
 await attack("cards", "Revoke a card that doesn't exist", async () => !(await refused(/no active card/, () => card.revokeWithReason(failing, w1, creg, "nobody", { reason: "x" }))));
 await attack("cards", "Replace a card nobody has", async () => !(await refused(/no card on record/, () => card.replaceCard(failing, w1, creg, "nobody", xrpl.Wallet.generate(), {}, { kycIssuer: W() }))));
 await attack("cards", "Replace a card without naming the KYC issuer", async () => !(await refused(/KYC issuer/, () => card.replaceCard(failing, w1, creg, "d1", xrpl.Wallet.generate(), {}, {}))));
-await attack("tally", "Write-in vote is rejected, and for being off the ballot", async () => !(await refused(/not an option on the ballot/, () => card.tallyVotes([voteFor("b2", "My Shell Org")], new Set(["b2"]), vreg, { snapshotMs: Date.now() + 864e5,  ballot: ["Org A"] }))));
-await attack("tally", "Vote from a revoked card is rejected, and for the revocation", async () => !(await refused(/revoked/, () => { const v = voteFor("c2", "Org A"); vreg.get("c2").revoked = true; return card.tallyVotes([v], new Set(["c2"]), vreg, { snapshotMs: Date.now() + 864e5,  ballot: ["Org A"] }); })));
+await attack("tally", "Write-in vote is rejected, and for being off the ballot", async () => !(await refused(/not an option on the ballot/, () => card.tallyVotes([voteFor("b2", "My Shell Org")], new Set(["b2"]), vreg, { snapshotMs: Date.now() - 1,  ballot: ["Org A"] }))));
+await attack("tally", "Vote from a revoked card is rejected, and for the revocation", async () => !(await refused(/revoked/, () => { const v = voteFor("c2", "Org A"); vreg.get("c2").revoked = true; return card.tallyVotes([v], new Set(["c2"]), vreg, { snapshotMs: Date.now() - 1,  ballot: ["Org A"] }); })));
 await attack("root", "Root's board is only 2 signers (looks like a multisig, isn't a board)", async () => !(await refused(/isn't controlled by a board/, () => oa.rootStatus(rootClient({ ...rootOk, signers: { SignerQuorum: 2, SignerEntries: [{ SignerEntry: { Account: W() } }, { SignerEntry: { Account: W() } }] } }), W()))));
 await attack("root", "Root's board has 7 signers but a quorum of 1", async () => !(await refused(/isn't controlled by a board/, () => oa.rootStatus(rootClient({ ...rootOk, signers: { ...rootOk.signers, SignerQuorum: 1 } }), W()))));
-const listedRoot = W(), listClient = { async request(q) { if (q.command === "account_tx" && !q.forward) return { result: { transactions: [{ tx_json: { TransactionType: "AccountSet", Account: listedRoot, Memos: oa.officialListMemo([donateAddr]) } }] } }; return rootClient(rootOk).request(q); } };
+const listedRoot = W(), listClient = { async request(q) { if (q.command === "account_tx" && !q.forward) return { result: { transactions: [{ tx_json: { TransactionType: "AccountSet", Account: listedRoot, Memos: oa.officialListMemo([donateAddr]) }, meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500 }] } }; return rootClient(rootOk).request(q); } };
 await attack("root", "Look-alike domain with an otherwise perfect setup", async () => !(await refused(/mixes alphabets/, () => oa.verifyAgainstRoot(listClient, donateAddr, { rootAddress: listedRoot, pinnedRoots: [listedRoot], tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("exаmple.org"), expectedDomain: "exаmple.org" }))));
 await control("Same setup on the real domain passes", async () => (await oa.verifyAgainstRoot(listClient, donateAddr, { rootAddress: listedRoot, pinnedRoots: [listedRoot], tomlText: `[[ACCOUNTS]]\naddress = "${donateAddr}"\n`, ledgerDomainHex: hexOf("program.org"), expectedDomain: "program.org" })).ok);
 await attack("pallet", "Pallet registered with no signature check", async () => !(await refused(/pass \{ verify \}/, () => pal.registerPallet(pal.createRegistry(), { code: "Z1", supplier: "S", contents: "c", weightKg: 1, purchaseOrder: "P", signature: "s" }, {}))));

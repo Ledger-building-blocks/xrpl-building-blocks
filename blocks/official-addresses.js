@@ -19,7 +19,7 @@ export function parseTomlAccounts(text) {
     const line = raw.replace(/#.*$/, "").trim(); if (!line) continue;
     if (line === "[[ACCOUNTS]]") { cur = Object.create(null); out.push(cur); continue; }   // keys come from a website: no built-in names
     if (line.startsWith("[")) { cur = null; continue; }
-    const m = line.match(/^([A-Za-z_]+)\s*=\s*"([^"]*)"$/); if (m && cur) cur[m[1].toLowerCase()] = m[2];
+    const m = line.match(/^([A-Za-z_]+)\s*=\s*"([^"]*)"$/); if (m && cur) cur[m[1]] = m[2];   // keys are case-sensitive in TOML: ADDRESS is not address, and every other parser would skip it (outside review, Dec 24)
   }
   return out.filter(a => a.address);
 }
@@ -28,9 +28,12 @@ export const domainFromHex = hex => { try { return decodeURIComponent(hex.replac
 /** The check a donation page runs before showing or using an address. */
 /* network: the network the address will be used on ("main", "testnet", …). An entry the file marks for another network
    doesn't count, so a Testnet address can't be passed off for real donations. Entries without a network are mainnet. */
-export function verifyOfficialAddress(address, { tomlText, ledgerDomainHex, expectedDomain, network = "main" }) {
-  const listed = parseTomlAccounts(tomlText || "").some(a => a.address === address && (a.network || "main").toLowerCase() === network.toLowerCase());
-  const domain = domainFromHex(ledgerDomainHex || "").toLowerCase();
+export function verifyOfficialAddress(address, { tomlText, ledgerDomainHex, expectedDomain, network = "main" } = {}) {
+  // an empty expected domain used to "match" an account with no Domain at all
+  if (typeof address !== "string" || !address || typeof expectedDomain !== "string" || !expectedDomain.trim() || typeof network !== "string" || !network)
+    return { ok: false, problems: ["the check needs the address, the organization's domain and the network"] };
+  const listed = parseTomlAccounts(typeof tomlText === "string" ? tomlText : "").some(a => a.address === address && (a.network || "main").toLowerCase() === network.toLowerCase());
+  const domain = domainFromHex(typeof ledgerDomainHex === "string" ? ledgerDomainHex : "").toLowerCase();
   const problems = [];
   if (!listed) problems.push("address isn't listed in the organization's xrp-ledger.toml");
   if (domain !== expectedDomain.toLowerCase()) problems.push(`the account's Domain on the ledger is "${domain || "(none)"}", not ${expectedDomain}`);
@@ -40,27 +43,43 @@ export function verifyOfficialAddress(address, { tomlText, ledgerDomainHex, expe
 /** The root account publishes the official list (sign with the board's multisig in production). */
 export const officialListMemo = addresses => [{ Memo: { MemoData: [...new TextEncoder().encode(JSON.stringify({ t: "official-accounts", a: addresses }))].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase() } }];
 /** Newest official list sent by the root account itself. */
+/* Outside review (Dec 24): revoking an address only works if everyone finds the NEWEST list, and the finder trusted
+   three things it shouldn't have. It read only the first memo of each transaction, so a newer list in a later memo
+   was skipped and the older list (revoked address included) won. It returned the first list in whatever order the
+   server sent the history, so a server answering oldest-first brought the old list back. And it accepted entries that
+   weren't marked validated or carried no result. Now every memo is read, every page is read to the end, and the newest
+   list is chosen by where it sits on the ledger (ledger number, then position in that ledger), not by the order the
+   server happened to use. Entries without a validated success are ignored. */
+const listsIn = tx => { const out = [];
+  for (const m of Array.isArray(tx.Memos) ? tx.Memos : []) { try { const j = JSON.parse(domainFromHex(m.Memo.MemoData)); if (j && j.t === "official-accounts" && Array.isArray(j.a) && j.a.every(x => typeof x === "string")) out.push(j.a); } catch (_) { /* not the list */ } }
+  return out; };
+function newestList(entries, rootAddress) {
+  let best = null;
+  for (const t of entries) {
+    const tx = t.tx_json || t.tx; if (!tx || tx.Account !== rootAddress || !tx.Memos) continue;   // only what the root itself sent
+    if (t.validated !== true || !t.meta || t.meta.TransactionResult !== "tesSUCCESS") continue;   // only a validated success counts
+    const lists = listsIn(tx); if (!lists.length) continue;
+    const li = Number(t.ledger_index ?? tx.ledger_index), ix = Number(t.meta.TransactionIndex);
+    if (!Number.isSafeInteger(li) || li < 1) continue;   // can't be placed on the ledger: can't be called newest
+    // two different lists in one transaction: nobody can say which one the root meant
+    if (lists.some(l => JSON.stringify(l) !== JSON.stringify(lists[0]))) throw new Error("the root account published two different official lists in one transaction (fail closed)");
+    const at = [li, Number.isSafeInteger(ix) ? ix : -1];
+    if (!best || at[0] > best.at[0] || (at[0] === best.at[0] && at[1] > best.at[1])) best = { at, list: lists[0] };
+    else if (at[0] === best.at[0] && at[1] === best.at[1] && JSON.stringify(lists[0]) !== JSON.stringify(best.list)) throw new Error("two different official lists claim the same place on the ledger (fail closed)");
+  }
+  return best ? best.list : null;
+}
 export async function officialListOnLedger(client, rootAddress, maxPages = 50) {
-  let marker;   // page through everything, so dust spam can't push the real list out of view
+  let marker; const all = [];   // page through everything, so dust spam can't push the real list out of view
   for (let i = 0; i < maxPages; i++) {
     const r = await client.request({ command: "account_tx", account: rootAddress, limit: 200, marker });
-    for (const t of r.result.transactions || []) {
-      const tx = t.tx_json || t.tx; if (!tx || tx.Account !== rootAddress || !tx.Memos) continue;   // only what the root itself sent
-      if (t.meta && t.meta.TransactionResult && t.meta.TransactionResult !== "tesSUCCESS") continue;
-      try { const m = JSON.parse(domainFromHex(tx.Memos[0].Memo.MemoData)); if (m.t === "official-accounts" && Array.isArray(m.a)) return m.a; } catch (_) {}
-    }
-    marker = r.result.marker; if (!marker) break;
+    all.push(...(r.result.transactions || []));
+    marker = r.result.marker; if (!marker) return newestList(all, rootAddress);
   }
-  if (marker) {
-    // outside round (Dec 22): past the read limit (strangers can fill any history), the root's own chain is read. This
-    // file stays standalone: own-newest.js (and own-chain.js) are loaded only here; without them this fails closed
-    const ownNewestOr = (await import("./own-newest.js")).ownNewestOr;
-    for (const t of await ownNewestOr(client, rootAddress, "the root account's history is too long to find its official list")) {
-      const tx = t.tx_json; if (!tx.Memos || t.meta.TransactionResult !== "tesSUCCESS") continue;
-      try { const m = JSON.parse(domainFromHex(tx.Memos[0].Memo.MemoData)); if (m.t === "official-accounts" && Array.isArray(m.a)) return m.a; } catch (_) { /* not the list */ }
-    }
-  }
-  return null;
+  // outside round (Dec 22): past the read limit (strangers can fill any history), the root's own chain is read. This
+  // file stays standalone: own-newest.js (and own-chain.js) are loaded only here; without them this fails closed
+  const ownNewestOr = (await import("./own-newest.js")).ownNewestOr;
+  return newestList(await ownNewestOr(client, rootAddress, "the root account's history is too long to find its official list"), rootAddress);
 }
 /* The root address itself must NEVER come from the website: in a DNS hijack (Squarespace, July 2024) the attacker
    controls the whole site and can name his own "root". Put the real root in your app's own code and pass it as
@@ -70,11 +89,16 @@ export async function officialListOnLedger(client, rootAddress, maxPages = 50) {
 export const ROOT_RULES = { minAgeDays: 90, minSigners: 3, minQuorum: 2 };   // minQuorum: the fewest PEOPLE who can sign, not the quorum number
 /** The fewest signers whose weights together reach the quorum: a "4-of-7" list where one signer has weight 4 is really 1. */
 export function fewestSigners(signerList) {
-  const w = (signerList.SignerEntries || []).map(e => Number((e.SignerEntry || e).SignerWeight) || 0).sort((a, b) => b - a);
+  // people are counted, not lines: an account named twice counts once (its largest weight), and a signer with weight 0
+  // can never sign, so it is nobody (outside review, Dec 24: one account listed three times passed as a board of three)
+  const by = new Map(); for (const e of signerList.SignerEntries || []) { const x = (e && e.SignerEntry) || e || {}, wt = Number(x.SignerWeight); if (Number.isFinite(wt) && wt > 0) by.set(x.Account, Math.max(by.get(x.Account) || 0, wt)); }
+  const w = [...by.values()].sort((a, b) => b - a);
   const q = Number(signerList.SignerQuorum) || 0; if (q <= 0) return 0;
   let sum = 0; for (let i = 0; i < w.length; i++) { sum += w[i]; if (sum >= q) return i + 1; }
   return Infinity;   // the quorum can't be reached at all: nobody can sign (not our problem to flag here)
 }
+/** How many different accounts in a signer list can actually sign (weight above 0). */
+export const realSigners = signerList => new Set((signerList.SignerEntries || []).map(e => (e && e.SignerEntry) || e || {}).filter(x => typeof x.Account === "string" && Number(x.SignerWeight) > 0).map(x => x.Account)).size;
 export async function rootStatus(client, rootAddress, rules = ROOT_RULES) {
   const problems = [];
   try { const d = (await client.request({ command: "account_info", account: rootAddress, ledger_index: "validated" })).result.account_data;
@@ -82,7 +106,7 @@ export async function rootStatus(client, rootAddress, rules = ROOT_RULES) {
     if (d.RegularKey) problems.push("the root account has a regular key, which can sign alone (a real root is board-controlled only)"); }
   catch (_) { problems.push("the root account doesn't exist on this network"); return problems; }
   try { const sl = ((await client.request({ command: "account_objects", account: rootAddress, type: "signer_list", ledger_index: "validated" })).result.account_objects || [])[0];
-    if (!sl || (sl.SignerEntries || []).length < rules.minSigners || fewestSigners(sl) < rules.minQuorum) problems.push(`the root account isn't controlled by a board (needs at least ${rules.minSigners} signers, and at least ${rules.minQuorum} of them to sign anything)`); }
+    if (!sl || realSigners(sl) < rules.minSigners || fewestSigners(sl) < rules.minQuorum) problems.push(`the root account isn't controlled by a board (needs at least ${rules.minSigners} signers, and at least ${rules.minQuorum} of them to sign anything)`); }
   catch (_) { problems.push("couldn't read the root account's signers"); }
   try { const first = ((await client.request({ command: "account_tx", account: rootAddress, limit: 1, forward: true })).result.transactions || [])[0];
     const tx = first && (first.tx_json || first.tx), ageDays = tx && tx.date != null ? (Date.now() / 1000 - (tx.date + 946684800)) / 86400 : 0;
@@ -105,7 +129,11 @@ export async function verifyAgainstRoot(client, address, { rootAddress, pinnedRo
   if (!Array.isArray(pinnedRoots) || !pinnedRoots.length) problems.push("no root account is built into this app (pinnedRoots), so a taken-over website could name its own root: refused");
   else if (!pinnedRoots.includes(rootAddress)) problems.push("that isn't the organization's root account as built into this app: the website may have been taken over");
   problems.push(...await rootStatus(client, rootAddress, rootRules));
-  const list = await officialListOnLedger(client, rootAddress);
+  // a read that fails (a flooded history with no usable own-chain, two lists that disagree, a server error) is a refusal
+  // with a reason, never an exception the page forgot to catch (outside review, Dec 24)
+  let list = null, readFailed = false;
+  try { list = await officialListOnLedger(client, rootAddress); } catch (e) { readFailed = true; problems.push(`couldn't read the root account's official list: ${e && e.message ? e.message : "the read failed"}`); }
+  if (readFailed) return { ok: false, problems };
   if (!list) problems.push("the organization's root account hasn't published an official list on the ledger");
   else if (!list.includes(address)) problems.push("address isn't in the official list published by the organization's root account");
   return { ok: problems.length === 0, problems };

@@ -16,7 +16,7 @@ function ledger(roots) { return { async request(q) {
   if (q.command === "account_objects") return { result: { account_objects: r.signers ? [{ LedgerEntryType: "SignerList", SignerQuorum: r.quorum || 2, SignerEntries: r.signers.map(s => ({ SignerEntry: { Account: s, SignerWeight: 1 } })) }] : [] } };
   if (q.command === "account_tx") {
     const created = { tx_json: { TransactionType: "Payment", Account: W(), Destination: q.account, Amount: "20000000", date: Math.floor((Date.now() - r.ageDays * DAY) / 1000) - RE }, meta: { TransactionResult: "tesSUCCESS" }, hash: "C" };
-    const list = { tx_json: { TransactionType: "AccountSet", Account: q.account, Memos: oa.officialListMemo(r.list), date: Math.floor(Date.now() / 1000) - RE }, meta: { TransactionResult: "tesSUCCESS" }, hash: "L" };
+    const list = { tx_json: { TransactionType: "AccountSet", Account: q.account, Memos: oa.officialListMemo(r.list), date: Math.floor(Date.now() / 1000) - RE }, meta: { TransactionResult: "tesSUCCESS", TransactionIndex: 0 }, validated: true, ledger_index: 500, hash: "L" };
     return { result: { transactions: q.forward ? [created, list] : [list, created] } }; }
   throw new Error("unexpected " + q.command); } }; }
 const site = "example.org", real = { root: W(), donate: W() }, thief = { root: W(), donate: W() };

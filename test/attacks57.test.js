@@ -18,8 +18,8 @@ const ledger = (hist) => ({ async request(q) { if (q.command === "account_nfts")
   if (q.command === "account_tx") return { result: { transactions: hist[q.account] || [] } }; throw new Error("unexpected " + q.command); } });
 const blobFrom = payer => xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partner, Amount: "5000000000", InvoiceID: inv, Sequence: 1, Fee: "12", LastLedgerSequence: 99999, SigningPubKey: "" });
 await attack("double-dip", "Funder A already paid the partner for delivery D1; funder B is now asked to pay for the same proof", async () =>
-  (await pgp.verifyPayout(ledger({ [partner]: [paidByA], [funderA]: [paidByA] }), { blob: blobFrom(funderB), proofNftId: proofId }, { proofIssuer: issuer, confirm: async () => true })).ok);
-await control("First payment for the proof goes through", async () => (await pgp.verifyPayout(ledger({}), { blob: blobFrom(funderA), proofNftId: proofId }, { proofIssuer: issuer, confirm: async () => true })).ok);
+  (await pgp.verifyPayout(ledger({ [partner]: [paidByA], [funderA]: [paidByA] }), { blob: blobFrom(funderB), proofNftId: proofId }, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: issuer, confirm: async () => true })).ok);
+await control("First payment for the proof goes through", async () => (await pgp.verifyPayout(ledger({}), { blob: blobFrom(funderA), proofNftId: proofId }, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: issuer, confirm: async () => true })).ok);
 
 /* 2. one delivery, two escrows */
 const org = W(), RE = 946684800, pod = { NFTokenID: "AA".repeat(32), Issuer: org, NFTokenTaxon: pe.PROOF_TAXON, URI: xrpl.convertStringToHex(JSON.stringify({ t: "pod", id: "D9", pa: partner, v: 5000, ph: "ab".repeat(16), ah: "0f0f0f0f0f0f0f0f", s: 0 })) };
@@ -32,8 +32,8 @@ const escrowLedger = (escrows) => ({ async request(q) {
   if (q.command === "account_tx") return { result: { transactions: escrows.map(e => ({ tx_json: { TransactionType: "EscrowCreate", Account: org, Destination: partner, Sequence: e.seq, Memos: peMemo({ d: e.d, pi: org, mv: 5000 }) }, meta: { TransactionResult: "tesSUCCESS" } })) } };
   throw new Error("unexpected " + q.command); } });
 await attack("double-dip", "Two escrows both name delivery D9; the checker approves the second one too", async () =>
-  (await pe.checkEscrowDelivery(escrowLedger([{ seq: 1, d: "D9" }, { seq: 2, d: "D9" }]), { owner: org, sequence: 2, confirm: async () => true })).ok);
-await control("One escrow for delivery D9 checks out", async () => (await pe.checkEscrowDelivery(escrowLedger([{ seq: 1, d: "D9" }, { seq: 2, d: "D10" }]), { owner: org, sequence: 1, confirm: async () => true })).ok);
+  (await pe.checkEscrowDelivery(escrowLedger([{ seq: 1, d: "D9" }, { seq: 2, d: "D9" }]), { requirePhoto: false, owner: org, sequence: 2, confirm: async () => true })).ok);
+await control("One escrow for delivery D9 checks out", async () => (await pe.checkEscrowDelivery(escrowLedger([{ seq: 1, d: "D9" }, { seq: 2, d: "D10" }]), { requirePhoto: false, owner: org, sequence: 1, confirm: async () => true })).ok);
 
 /* 3. one gift, two donors */
 await attack("double-count", "The same 300 XRP ledger gift is credited to two donors (both reach the voting minimum)", async () => {

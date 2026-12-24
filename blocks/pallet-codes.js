@@ -27,21 +27,29 @@ export function registerPallet(reg, { code, supplier, contents, weightKg, purcha
   const k = normCode(code);
   if (!k) throw new Error("empty pallet code");
   if (reg.has(k)) throw new Error("duplicate pallet code: " + k);
-  reg.set(k, { supplier, contents, weightKg, purchaseOrder, destination: destination != null ? normSite(destination) : null, signature, pickedUp: null, pickupSite: null, droppedAt: null });
+  reg.set(k, { supplier, contents, weightKg, purchaseOrder, destination: destination != null ? normSite(destination) : null, signature, pickedUp: null, pickupSite: null, droppedAt: null, hold: null });
 }
 /** event: "pickup" | "drop". Returns { ok, flag, reason }. minTransitMs: the fastest a real trip can be (default 10 min).
     time: when YOUR SERVER received the scan (its own clock). deviceTime: what the driver's phone claimed; if the two
     differ by more than 5 minutes the scan is flagged (a phone clock set ahead can make a 3-minute hop look like a trip). */
+/* Outside review (Dec 24): a broken seal used to be flagged and then forgotten. After a broken-seal pickup the drop
+   went through as "delivered"; and a broken-seal drop was recorded as THE drop-off, so one bad scan used up the
+   pallet's only drop. Now a broken seal puts the pallet on hold: nothing more happens to it until a person decides
+   (resolveHold). Times must be real numbers: a time of NaN used to pass every timing check. */
 export function scan(reg, code, event, { site, seal = "intact", time = Date.now(), deviceTime = null, minTransitMs = 10 * 60e3 } = {}) {
   const p = reg.get(normCode(code));
   if (!p) return { ok: false, flag: true, reason: "unknown_code" };
+  if (!(typeof time === "number" && Number.isFinite(time) && time > 0)) return { ok: false, flag: true, reason: "bad_time" };
+  if (!(typeof minTransitMs === "number" && minTransitMs >= 0)) return { ok: false, flag: true, reason: "bad_transit_time" };
+  if (p.rejected) return { ok: false, flag: true, reason: "pallet_rejected" };
+  if (p.hold) return { ok: false, flag: true, reason: "held_for_review", hold: true, since: p.hold.reason };
   if (deviceTime != null && !(Math.abs(Number(deviceTime) - time) <= 5 * 60e3)) return { ok: false, flag: true, reason: "device_clock_mismatch" };
   if (event !== "pickup" && event !== "drop") return { ok: false, flag: true, reason: "unknown_event" };   // only the two real scans count
   if (event === "pickup") {
     if (p.pickedUp != null) return { ok: false, flag: true, reason: "second_pickup" };
     if (!normSite(site)) return { ok: false, flag: true, reason: "pickup_without_site" };   // otherwise a drop back at the depot can't be caught
     p.pickedUp = time; p.pickupSite = normSite(site);
-    if (seal !== "intact") return { ok: false, flag: true, reason: "seal_broken_at_pickup", hold: true };   // tracked, but held for a person to look at
+    if (seal !== "intact") { p.hold = { reason: "seal_broken_at_pickup", site: normSite(site), time }; return { ok: false, flag: true, reason: "seal_broken_at_pickup", hold: true }; }   // tracked, and held until a person decides
     return { ok: true, flag: false, reason: "picked_up", supplier: p.supplier };
   }
   if (p.pickedUp == null) return { ok: false, flag: true, reason: "drop_without_pickup" };
@@ -50,8 +58,21 @@ export function scan(reg, code, event, { site, seal = "intact", time = Date.now(
   if (time < p.pickedUp) return { ok: false, flag: true, reason: "drop_before_pickup" };
   if (p.pickupSite && normSite(site) === normSite(p.pickupSite)) return { ok: false, flag: true, reason: "dropped_where_picked_up" };
   if (p.destination && normSite(site) !== p.destination) return { ok: false, flag: true, reason: "wrong_destination", expected: p.destination };
-  if (time - p.pickedUp < minTransitMs) return { ok: false, flag: true, reason: "too_fast" };
+  if (!(time - p.pickedUp >= minTransitMs)) return { ok: false, flag: true, reason: "too_fast" };
+  // a broken seal at the drop is held, NOT recorded as the drop-off
+  if (seal !== "intact") { p.hold = { reason: "seal_broken", site: normSite(site), time }; return { ok: false, flag: true, reason: "seal_broken", hold: true }; }
   p.droppedAt = normSite(site);
-  if (seal !== "intact") return { ok: false, flag: true, reason: "seal_broken", hold: true };
   return { ok: true, flag: false, reason: "delivered" };
+}
+/** A person's decision on a held pallet. by: who decided (required, kept on the pallet).
+    accept: true  → a broken seal at pickup: the trip may go on. A broken seal at the drop: recorded as delivered there.
+    accept: false → at pickup: the pallet is rejected for good. At the drop: the hold is lifted and it can be scanned again. */
+export function resolveHold(reg, code, { accept, by } = {}) {
+  const p = reg.get(normCode(code));
+  if (!p || !p.hold) return { ok: false, reason: "this pallet isn't on hold" };
+  if (typeof accept !== "boolean" || typeof by !== "string" || !by.trim()) return { ok: false, reason: "a decision needs accept: true or false, and who decided" };
+  const h = p.hold; p.hold = null; (p.decisions = p.decisions || []).push({ ...h, accept, by: by.trim() });
+  if (h.reason === "seal_broken" && accept) p.droppedAt = h.site;
+  if (h.reason === "seal_broken_at_pickup" && !accept) p.rejected = true;
+  return { ok: true, reason: accept ? (h.reason === "seal_broken" ? "delivered" : "released") : (h.reason === "seal_broken" ? "drop_cleared" : "rejected") };
 }

@@ -27,11 +27,11 @@ const org = W(), partner = W().address, forger = W().address;
 const nft = (id, rec, issuer) => ({ NFTokenID: id, Issuer: issuer, NFTokenTaxon: pe.PROOF_TAXON, URI: xrpl.convertStringToHex(JSON.stringify(rec)) });
 const nftLedger = nfts => ({ async request(r) { if (r.command === "account_nfts") return { result: { account_nfts: nfts } }; if (r.command === "account_tx") return { result: { transactions: [] } }; return { result: {} }; } });
 await attack("proofs", "Forger mints a 'proof' NFT and gets it into the organization's wallet (it lists NFTs it OWNS, not only ones it made)", async () =>
-  (await pe.checkDelivery(nftLedger([nft("A".repeat(64), { id: "D-1", v: 100, pa: partner, s: 0 }, forger)]), { deliveryId: "D-1", proofIssuer: org.address, minValue: 100, partner, confirm: async () => true })).ok);
+  (await pe.checkDelivery(nftLedger([nft("A".repeat(64), { id: "D-1", v: 100, pa: partner, s: 0 }, forger)]), { requirePhoto: false, deliveryId: "D-1", proofIssuer: org.address, minValue: 100, partner, confirm: async () => true })).ok);
 await attack("proofs", "Same forged NFT used to unlock a proof-gated payout", async () => {
   const p = W(), id = "B".repeat(64);
   const pre = { blob: p.sign({ TransactionType: "Payment", Account: p.address, Destination: partner, Amount: "1000000", InvoiceID: await gate.invoiceIdFor(id), Sequence: 1, Fee: "12" }).tx_blob, proofNftId: id };
-  return (await gate.verifyPayout(nftLedger([nft(id, { id: "D-2", v: 100, pa: partner, s: 0 }, forger)]), pre, { proofIssuer: org.address, confirm: async () => true })).ok;
+  return (await gate.verifyPayout(nftLedger([nft(id, { id: "D-2", v: 100, pa: partner, s: 0 }, forger)]), pre, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: org.address, confirm: async () => true })).ok;
 });
 
 /* =================== 2. spam aimed at board members =================== */
@@ -50,7 +50,7 @@ await attack("board spam", "Bury a posted proposal in the posting member's histo
 
 /* =================== honest =================== */
 await control("Proof the organization minted itself is accepted", async () =>
-  (await pe.checkDelivery(nftLedger([nft("C".repeat(64), { id: "D-3", v: 100, pa: partner, s: 0 }, org.address)]), { deliveryId: "D-3", proofIssuer: org.address, minValue: 100, partner, confirm: async () => true })).ok);
+  (await pe.checkDelivery(nftLedger([nft("C".repeat(64), { id: "D-3", v: 100, pa: partner, s: 0 }, org.address)]), { requirePhoto: false, deliveryId: "D-3", proofIssuer: org.address, minValue: 100, partner, confirm: async () => true })).ok);
 await control("A member who really went silent 70 days ago (and has no spam) is lapsed", async () => {
   const txs = Object.fromEntries(B.map(m => [m, [hb(m, 3)]])); txs[B[6]] = [hb(B[6], 70)];
   return (await gov.lapsedMembers(pageLedger(txs), B, tr)).includes(B[6]);

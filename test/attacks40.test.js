@@ -19,21 +19,21 @@ const W = () => xrpl.Wallet.generate().address, DAY = 86400e3, now = Date.now();
 function voters(nCard, { cardAgeDays, ledger = false }) {
   const reg = card.createCardRegistry(), snap = new Set(), votes = [];
   for (let i = 0; i < nCard; i++) { const id = "d" + i, a = W(); card.registerCard(reg, id, { address: a, nftId: "N" + i });
-    card.addGift(reg, id, { usd: 300, atMs: now - cardAgeDays * DAY, method: ledger ? "ledger" : "card", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }); snap.add(id); votes.push({ donorId: id, address: a, choice: "Shell Org" }); }
+    card.addGift(reg, id, { usd: 300, atMs: now - cardAgeDays * DAY, method: ledger ? "ledger" : "card", ref: [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("") }, { dateVerified: card.CHARGE_DATE_VERIFIED }); snap.add(id); votes.push({ donorId: id, address: a, choice: "Shell Org" }); }
   return { reg, snap, votes };
 }
 await attack("borrowed votes", "500 card gifts of $300 made 2 days before the snapshot (to be charged back after the payout) all count", async () => {
-  const v = voters(500, { cardAgeDays: 2 }); return card.tallyVotes(v.votes, v.snap, v.reg, { snapshotMs: Date.now() + 864e5,  ballot: ["Shell Org", "Real Org"], nowMs: now }).counted > 0;
+  const v = voters(500, { cardAgeDays: 2 }); return card.tallyVotes(v.votes, v.snap, v.reg, { snapshotMs: Date.now() - 1,  ballot: ["Shell Org", "Real Org"], nowMs: now }).counted > 0;
 });
 await attack("borrowed votes", "Same, but gifts 30 days old (still inside the card chargeback window)", async () => {
-  const v = voters(50, { cardAgeDays: 30 }); return card.tallyVotes(v.votes, v.snap, v.reg, { snapshotMs: Date.now() + 864e5,  nowMs: now }).counted > 0;
+  const v = voters(50, { cardAgeDays: 30 }); return card.tallyVotes(v.votes, v.snap, v.reg, { snapshotMs: now - 1,  nowMs: now }).counted > 0;
 });
 await attack("borrowed votes", "Tally called without a clock so the clearing check is skipped", async () => {
-  const v = voters(50, { cardAgeDays: 2 }); return card.tallyVotes(v.votes, v.snap, v.reg, { snapshotMs: Date.now() + 864e5, }).counted > 0;
+  const v = voters(50, { cardAgeDays: 2 }); return card.tallyVotes(v.votes, v.snap, v.reg, { snapshotMs: Date.now() - 1, }).counted > 0;
 });
 await attack("borrowed votes", "Old-style card with only a lump totalUSD (no gift history) counts in full", async () => {
   const reg = card.createCardRegistry(), a = W(); card.registerCard(reg, "x", { address: a, nftId: "N", totalUSD: 5000 });
-  return card.tallyVotes([{ donorId: "x", address: a, choice: "A" }], new Set(["x"]), reg, { snapshotMs: Date.now() + 864e5,  nowMs: now }).counted > 0;
+  return card.tallyVotes([{ donorId: "x", address: a, choice: "A" }], new Set(["x"]), reg, { snapshotMs: now - 1,  nowMs: now }).counted > 0;
 });
 await attack("borrowed votes", "Gift dated in the FUTURE (bad clock / forged date) to look 'old' later", async () => {
   const reg = card.createCardRegistry(), a = W(); card.registerCard(reg, "f", { address: a, nftId: "N" });
@@ -46,7 +46,7 @@ const proofNft = { NFTokenID: "00" + "0".repeat(62), Issuer: verifier, NFTokenTa
 const holds = (acct) => ({ async request(q) { if (q.command === "account_nfts") return { result: { account_nfts: q.account === acct ? [proofNft] : [] } };
   if (q.command === "account_tx") return { result: { transactions: [] } }; throw new Error("unexpected " + q.command); } });
 await attack("sleepmint", "Authorized minter forges a delivery proof with the verifier as Issuer (sits in the minter's account)", async () =>
-  (await escrow.checkDelivery(holds(minter), { deliveryId: "DLV-9", proofIssuer: verifier, confirm: async () => true })).ok);
+  (await escrow.checkDelivery(holds(minter), { requirePhoto: false, deliveryId: "DLV-9", proofIssuer: verifier, confirm: async () => true })).ok);
 
 /* Infini: a former insider keeps their access */
 const P = W(), T = makeTreasury({ recipients: [P] });
@@ -60,8 +60,8 @@ await control("Fired operator: board rotates to a brand-new distributed gatekeep
   const g2 = await newGate(), r = await ok(swap(g2.address), { allowedGatekeepers: [g2.address] }); if (!r.ok) console.log("   " + r.reasons.join("; ")); return r.ok; });
 await control("Card gifts older than the clearing period, and ledger gifts of any age, count", async () => {
   const a = voters(3, { cardAgeDays: 200 }), b = voters(3, { cardAgeDays: 1, ledger: true });
-  return card.tallyVotes(a.votes, a.snap, a.reg, { snapshotMs: Date.now() + 864e5,  nowMs: now }).counted === 3 && card.tallyVotes(b.votes, b.snap, b.reg, { snapshotMs: Date.now() + 864e5,  nowMs: now }).counted === 3; });
-await control("Real proof in the verifier's own account still passes", async () => (await escrow.checkDelivery(holds(verifier), { deliveryId: "DLV-9", proofIssuer: verifier, confirm: async () => true })).ok);
+  return card.tallyVotes(a.votes, a.snap, a.reg, { snapshotMs: now - 1,  nowMs: now }).counted === 3 && card.tallyVotes(b.votes, b.snap, b.reg, { snapshotMs: now - 1,  nowMs: now }).counted === 3; });
+await control("Real proof in the verifier's own account still passes", async () => (await escrow.checkDelivery(holds(verifier), { requirePhoto: false, deliveryId: "DLV-9", proofIssuer: verifier, confirm: async () => true })).ok);
 const t = results.filter(v => v !== "BLOCKED").length, b = controls.filter(x => !x).length;
 console.log(`\n${results.length} round-40 attacks: ${results.length - t} blocked, ${t} got through · ${controls.length} honest checks: ${controls.length - b} work`);
 if (t || b) process.exitCode = 1;

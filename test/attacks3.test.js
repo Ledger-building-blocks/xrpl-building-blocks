@@ -74,19 +74,19 @@ await attack("payout", "Insider binds a REAL delivery's proof to a payout that g
   const r = await pod.buildProofRecord({ deliveryId: "D-1", partner, profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true });
   const m = await pod.mintProof(c3, payer, r);
   const pre = await gate.presignPayout(c3, payer, { destination: thief, amount: "5000000", proofNftId: m.nftId });
-  return (await gate.verifyPayout(c3, pre, { proofIssuer: payer.address, confirm: async () => true })).ok;
+  return (await gate.verifyPayout(c3, pre, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: payer.address, confirm: async () => true })).ok;
 });
 await control("Payout to the partner the proof names", async () => {
   const c3 = ledger(), payer = W();
   const m = await pod.mintProof(c3, payer, await pod.buildProofRecord({ deliveryId: "D-1", partner, profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true }));
   const pre = await gate.presignPayout(c3, payer, { destination: partner, amount: "5000000", proofNftId: m.nftId });
-  return (await gate.verifyPayout(c3, pre, { proofIssuer: payer.address, confirm: async () => true })).ok;
+  return (await gate.verifyPayout(c3, pre, { payoutLimit: { asset: "XRP", max: 1e9 }, proofIssuer: payer.address, confirm: async () => true })).ok;
 });
 await attack("proof escrow", "Release an escrow to partner B using a proof that partner A delivered", async () => {
   const c3 = ledger(), org = W();
   const r = await pod.buildProofRecord({ deliveryId: "D-2", partner, profile: "bulk", goods: "w", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: () => true }); r.code = "9";
   await pod.mintProof(c3, org, r);
-  return (await pe.checkDelivery(c3, { deliveryId: "D-2", proofIssuer: org.address, minValue: 5, partner: thief, confirm: async x => x.code === "9" })).ok;
+  return (await pe.checkDelivery(c3, { requirePhoto: false, deliveryId: "D-2", proofIssuer: org.address, minValue: 5, partner: thief, confirm: async x => x.code === "9" })).ok;
 });
 
 /* ---------- prices ---------- */

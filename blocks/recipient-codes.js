@@ -63,26 +63,41 @@ export function createStore({ secret } = {}) {
   return store;
 }
 /** Make the code for one delivery. Send `code` to the RECIPIENT only (never to the driver). */
+/* Outside review (Dec 24): two holes here. A delivery id of 123 and one of "123" were two different keys, so one
+   delivery could hold two live codes. And times given as text passed the range checks ("1000" > 0 is true) and were
+   then JOINED instead of added (nowMs + ttlMs), putting the expiry thousands of years out. Now the id is one text key,
+   and every time must be a real number. */
+export const deliveryKey = d => typeof d === "number" ? (Number.isSafeInteger(d) && d >= 0 ? String(d) : "") : typeof d === "string" ? d.normalize("NFKC").replace(INVISIBLE, "").trim() : "";
+const realTime = t => typeof t === "number" && Number.isFinite(t) && t > 0;
 export function issueCode(store, deliveryId, { nowMs = Date.now(), ttlMs = CODE_TTL_MS, digits = 6, to, site } = {}) {
+  deliveryId = deliveryKey(deliveryId);
   if (!deliveryId) throw new Error("issueCode needs the delivery id");
+  if (!realTime(nowMs)) throw new Error("the time (nowMs) must be a number");
   to = normContact(to); site = normSite(site);
   if (!to || !site) throw new Error("issueCode needs the recipient's contact and the handover site, so fabricated rosters can be spotted");
   to = contactTag(store, to);   // never keep the contact itself, or an unkeyed hash of it
   if (store.codes.has(deliveryId)) throw new Error("this delivery already has a code");
   if (!(Number.isInteger(digits) && digits >= 6 && digits <= 9)) throw new Error("codes are 6 to 9 digits");
-  if (!(ttlMs > 0 && ttlMs <= CODE_TTL_MS)) throw new Error(`codes expire within ${CODE_TTL_MS / 3600e3} hours`);
+  if (!(typeof ttlMs === "number" && ttlMs > 0 && ttlMs <= CODE_TTL_MS)) throw new Error(`codes expire within ${CODE_TTL_MS / 3600e3} hours`);
   const code = String(secureInt(10 ** (digits - 1), 10 ** digits));
   store.codes.set(deliveryId, { code, expiresMs: nowMs + ttlMs, tries: 0, locked: false, used: false, to: String(to), site: String(site), issuedMs: nowMs });
   return { code, expiresMs: nowMs + ttlMs };
 }
 const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 /** Driver typed `entered` for `deliveryId`. by: the driver or device id (used to spot guessing across deliveries). */
-export function checkCode(store, deliveryId, entered, { nowMs = Date.now(), by = "unknown" } = {}) {
+export function checkCode(store, deliveryId, entered, { nowMs = Date.now(), by = "unknown", site } = {}) {
+  deliveryId = deliveryKey(deliveryId);
   const e = store.codes.get(deliveryId);
   if (!e) return { ok: false, reason: "no code for this delivery" };
+  // outside review (Dec 24): the check never asked WHERE the handover was happening, so every confirmation was counted
+  // at the site the code was issued for, and the site alarms never saw the real place. Pass { site } (where the
+  // device is) and a code issued for another site is refused, and recorded for review; it doesn't use up a try.
+  if (site !== undefined && normSite(site) !== e.site) { (store.wrongSite = store.wrongSite || []).push({ deliveryId, by, atMs: nowMs, issuedFor: e.site, triedAt: normSite(site) }); if (store.wrongSite.length > 10000) store.wrongSite.shift(); return { ok: false, reason: "this code was issued for a different site" }; }
   if (e.used) return { ok: false, reason: "this code was already used" };
   if (e.locked) return { ok: false, reason: "locked after too many wrong tries: call the office" };
-  if (nowMs > e.expiresMs) return { ok: false, reason: "code expired: issue a new one" };
+  // written so that a time that isn't a real number, or a stored expiry that isn't one (or lies beyond the longest a
+  // code may live), is "expired": NaN compares false with everything, and "nowMs > expiry" used to let it through
+  if (!(realTime(nowMs) && realTime(e.expiresMs) && realTime(e.issuedMs) && nowMs <= e.expiresMs && e.expiresMs - e.issuedMs <= CODE_TTL_MS)) return { ok: false, reason: "code expired: issue a new one" };
   const typed = String(entered ?? "").normalize("NFKC").replace(/\s+/g, "");
   if (same(typed, e.code)) { e.used = true; (store.confirmed = store.confirmed || []).push({ deliveryId, by, atMs: nowMs, to: e.to, site: e.site }); return { ok: true, reason: "code matches" }; }
   e.tries++;
@@ -101,6 +116,8 @@ export function flags(store, { nowMs = Date.now(), contactWeekMax = 6, perHourMa
   const out = [], recent = store.lockouts.filter(l => nowMs - l.atMs < 86400e3), by = Object.create(null);   // no built-in names: a device called "constructor" can't break this
   for (const l of recent) (by[l.by] = by[l.by] || []).push(l.deliveryId);
   out.push(...Object.entries(by).filter(([, ids]) => ids.length >= LOCKOUT_FLAG.perDay).map(([who, ids]) => ({ reason: "many_lockouts", by: who, count: ids.length, deliveries: ids })));
+  const elsewhere = (store.wrongSite || []).filter(x => nowMs - x.atMs < 86400e3);   // codes tried at a site they weren't issued for
+  if (elsewhere.length) out.push({ reason: "code_tried_at_wrong_site", count: elsewhere.length, deliveries: [...new Set(elsewhere.map(x => x.deliveryId))] });
   const group = (arr, key) => arr.reduce((m, x) => ((m[key(x)] = m[key(x)] || []).push(x), m), Object.create(null));
   const issued = [...store.codes.entries()].map(([id, e]) => ({ id, ...e })).filter(e => nowMs - e.issuedMs < 7 * 86400e3);
   for (const [to, list] of Object.entries(group(issued, e => e.to))) if (list.length > contactWeekMax)
@@ -124,6 +141,7 @@ export function flags(store, { nowMs = Date.now(), contactWeekMax = 6, perHourMa
 }
 /** Tag for the on-ledger proof: shows the code was checked, without revealing it (keyed with the server secret). */
 export async function proofTag(store, deliveryId) {
+  deliveryId = deliveryKey(deliveryId);
   const e = store.codes.get(deliveryId); if (!e || !e.used) throw new Error("only a code that was entered correctly gets a proof tag");
   const key = await C.subtle.importKey("raw", Uint8Array.from(store.secret.match(/../g).map(h => parseInt(h, 16))), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await C.subtle.sign("HMAC", key, new TextEncoder().encode(deliveryId + "|" + e.code))).slice(0, 32);
