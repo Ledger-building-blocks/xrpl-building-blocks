@@ -2,6 +2,14 @@
 
 Every fix here was found by a round of deliberate attacks against the code, run after the previous round's fixes. Holes are listed only after they're fixed, and each fix comes with a test that proves it.
 
+## Packaging: a way in for new readers (no change to any block)
+
+- **Status line.** The README now says at the top that this is Testnet only and has not been audited.
+- **5-minute quickstart.** `docs/quickstart.md` and `examples/treasury-quickstart.mjs` set up a guarded treasury on Testnet, show two refusals and one honest payout, and say plainly what the quickstart shortens (the wait is back-dated, the votes are handed over, the gatekeeper runs in one process).
+- **Live demo and landing page.** `demo.html` runs the same flow in a browser with a link to every transaction. `index.html` is a plain front page that says where to start.
+- **Testnet test page repaired.** Its built-in copy of the blocks had fallen behind `blocks/` and could not have loaded the newer ones. It now carries the current blocks, and `test/pages.test.js` fails if a page's copy drifts again.
+- **One claim softened.** The README said every safety check had been mutation-tested. That was not verified for every check, so it now says coverage is still being filled in.
+
 ## Round 83 (December 2026): a stronger lying-server guard
 
 `blocks/ledger-quorum.js` was compared line by line with a newer copy of itself, and replaced by it. Measured against the copy that was here, 13 of the 40 attacks now in `test/attacks78.test.js` got through.

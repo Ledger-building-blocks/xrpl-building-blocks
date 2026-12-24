@@ -2,7 +2,14 @@
 
 [![tests](https://github.com/Ledger-building-blocks/xrpl-building-blocks/actions/workflows/test.yml/badge.svg)](https://github.com/Ledger-building-blocks/xrpl-building-blocks/actions/workflows/test.yml)
 
+> **Status: Testnet only. Not audited.** These blocks have been attacked on purpose, many times, and every hole found was fixed and written up in the changelog. That is not a security audit, and no outside auditor has reviewed this code yet. Don't put real money through it.
+
 Open, attack-tested building blocks for putting real-world money flows on the XRP Ledger, so anyone can follow a dollar from the person who gave it to the place it was spent.
+
+## Try it
+
+- **In your browser:** [live Testnet demo](https://ledger-building-blocks.github.io/xrpl-building-blocks/demo.html). A treasury is set up on the test network, two attempts to drain it are refused, and one honest payout goes through.
+- **On your computer:** the [5-minute Testnet quickstart](docs/quickstart.md) runs the same flow as code you can read and change.
 
 ## Why this exists
 
@@ -43,7 +50,7 @@ This repository holds all of them together, with the full test suite, because ma
 83 rounds of attacks, each run after the previous round's fixes, each round copying real incidents where we could (Bybit, Ronin, Multichain, Nomad, Beanstalk, Radiant, DNS hijacks, address poisoning, the XRPL Batch amendment bug, aid diversion and fabricated-roster fraud cases, and many more). Today the suite runs **789 attacks, all blocked**, plus **212 checks that honest use still works**. It also includes:
 
 - **Random-input stress tests** (fuzzing) on every block.
-- **Mutation testing:** every safety check was switched off one at a time to prove some test notices.
+- **Mutation testing:** safety checks are switched off one at a time to confirm a test notices. Coverage of every check is still being filled in.
 - **Timing tests:** no check can be frozen by a flood of crafted data.
 
 `docs/threat-model.md` lists what each round found and how it was fixed. Testing can't prove anything is perfect; an outside security audit is still on the roadmap.

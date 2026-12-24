@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XRPL Building Blocks</title>
+<meta name="description" content="Open building blocks for putting real-world money flows on the XRP Ledger. Testnet only. Not audited.">
+<style>
+  :root{--bg:#f6f9fc;--card:#fff;--ink:#14213d;--soft:#5b6b84;--line:#e1e7ef;--teal:#0f9f8f;--teal-soft:#e3f6f3;--amber-soft:#fff4e5;--amber-line:#f0d9b5;--amber-ink:#7a4a12}
+  *{box-sizing:border-box} body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:780px;margin:0 auto;padding:0 16px 64px}
+  header{padding:36px 0 8px} h1{font-size:30px;line-height:1.2;margin:0 0 10px} .lead{font-size:18px;color:var(--soft);margin:0}
+  h2{font-size:19px;margin:34px 0 10px}
+  .status{background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber-ink);border-radius:12px;padding:14px 16px;margin:22px 0}
+  .status b{display:block;margin-bottom:2px}
+  .btns{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 0}
+  a{color:var(--teal)} a.btn{display:inline-block;font-weight:600;text-decoration:none;border-radius:99px;padding:11px 20px;background:var(--teal);color:#fff}
+  a.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-decoration:none;color:inherit;display:block}
+  .card:hover,.card:focus-visible{border-color:var(--teal)} .card h3{font-size:16px;margin:0 0 4px} .card p{margin:0;color:var(--soft);font-size:14.5px}
+  .start{border-left:4px solid var(--teal)} .tag{display:inline-block;font-size:12px;font-weight:700;color:var(--teal);background:var(--teal-soft);border-radius:99px;padding:2px 9px;margin-bottom:6px}
+  ul{padding-left:20px;margin:8px 0} li{margin:5px 0}
+  footer{margin-top:40px;color:var(--soft);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>XRPL Building Blocks</h1>
+    <p class="lead">Open pieces for putting real-world money flows on the XRP Ledger, so anyone can follow a dollar from the person who gave it to the place it was spent.</p>
+    <div class="btns">
+      <a class="btn" href="demo.html">▶ Watch the live demo</a>
+      <a class="btn ghost" href="https://github.com/Ledger-building-blocks/xrpl-building-blocks">See the code</a>
+      <a class="btn ghost" href="https://github.com/Ledger-building-blocks/xrpl-building-blocks/blob/main/docs/quickstart.md">5-minute quickstart</a>
+    </div>
+  </header>
+
+  <div class="status">
+    <b>Testnet only. Not audited.</b>
+    These blocks have been attacked on purpose, many times, and every hole found was fixed and written up. That is not the same as a security audit, and no outside auditor has reviewed them yet. Don't put real money through them.
+  </div>
+
+  <h2>Where to start</h2>
+  <div class="grid">
+    <a class="card start" href="https://github.com/Ledger-building-blocks/xrpl-official-addresses">
+      <span class="tag">Smallest</span>
+      <h3>Official addresses</h3>
+      <p>Stops a hacked or look-alike website from swapping in a thief's address. One file, easy to read end to end.</p>
+    </a>
+    <a class="card start" href="https://github.com/Ledger-building-blocks/xrpl-treasury-guard">
+      <span class="tag">Most complete</span>
+      <h3>Treasury guard</h3>
+      <p>A shared treasury no small group or stolen key can drain: propose, vote, wait, co-sign.</p>
+    </a>
+  </div>
+
+  <h2>The other blocks</h2>
+  <div class="grid">
+    <a class="card" href="https://github.com/Ledger-building-blocks/xrpl-proof-escrow"><h3>Proof escrow</h3><p>Pays when delivery is proven by independent checkers, and refunds when it isn't.</p></a>
+    <a class="card" href="https://github.com/Ledger-building-blocks/xrpl-delivery-codes"><h3>Delivery codes</h3><p>Supplier-signed pallet codes and one-time recipient codes that flag fabricated deliveries.</p></a>
+    <a class="card" href="https://github.com/Ledger-building-blocks/xrpl-donor-cards"><h3>Donor cards</h3><p>Gift receipts and donor cards as NFTs, with one fair vote per verified person.</p></a>
+    <a class="card" href="https://github.com/Ledger-building-blocks/xrpl-gift-split"><h3>Gift split</h3><p>A gift and its whole split settle together, or not at all.</p></a>
+    <a class="card" href="https://github.com/Ledger-watch/ledger-watch"><h3>Ledger Watch</h3><p>The companion watchdog: reads the ledger and flags patterns worth a closer look. Runs in your browser.</p></a>
+  </div>
+
+  <h2>How they were tested</h2>
+  <ul>
+    <li>Rounds of deliberate attacks, each run after the last round's fixes. Many copy real incidents: exchange and bridge thefts, hijacked websites, address poisoning, fabricated deliveries.</li>
+    <li>Every round, what it tried and what it fixed, is in the <a href="https://github.com/Ledger-building-blocks/xrpl-building-blocks/blob/main/docs/threat-model.md">threat model</a> and the <a href="https://github.com/Ledger-building-blocks/xrpl-building-blocks/blob/main/CHANGELOG.md">changelog</a>, including the holes.</li>
+    <li>You can run the blocks yourself against the real XRP Ledger Testnet, in your browser, with a link to every transaction: <a href="test/testnet-runner.html">open the Testnet runner</a>.</li>
+  </ul>
+  <p>Testing can't prove anything is perfect. If you find a problem, please report it privately through the repository's <a href="https://github.com/Ledger-building-blocks/xrpl-building-blocks/security">Security tab</a>.</p>
+
+  <footer>Open source (Apache-2.0). Each block is one job, meant to be built on. Copy a file into your own project; the only dependency is <code>xrpl</code>.</footer>
+</div>
+</body>
+</html>
