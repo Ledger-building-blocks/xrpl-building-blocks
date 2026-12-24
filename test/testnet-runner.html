@@ -93,7 +93,7 @@ test("gate", "Gatekeeper: the whole board can't move money without it", async (c
 test("pod", "Proof-of-delivery NFT: minted, read back, self-reported proofs marked", async (ctx, B) => {
   const P = B["proof-of-delivery"]; const [org] = await ctx.wallets(1);
   const photo = new TextEncoder().encode("test photo " + Date.now());
-  const good = await P.buildProofRecord({ deliveryId: "T-" + Date.now(), profile: "bulk", goods: "water", value: 100, photoBytes: photo, confirmations: [{ type: "site_lead_code" }] });
+  const good = await P.buildProofRecord({ deliveryId: "T-" + Date.now(), profile: "bulk", goods: "water", value: 100, photoBytes: photo, confirmations: [{ type: "site_lead_code" }], verifyConfirmation: async () => true });   // this test stands in for the real check of the site lead's code
   const self = await P.buildProofRecord({ deliveryId: "T-self", profile: "bulk", goods: "water", value: 100, photoBytes: photo });
   const m1 = await P.mintProof(ctx.c, org, good), m2 = await P.mintProof(ctx.c, org, self);
   const back = await P.readProofs(ctx.c, org.address);
@@ -108,7 +108,7 @@ test("escrow", "Proof escrow: releases only after 2 of 3 independent approvals",
   const d = await E.deal(3, 2); const id = "T-" + Date.now(); const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));   // secure random, never Math.random
   const lock = await E.lockForDelivery(ctx.c, org, { partner: partner.address, amount: drops(5), condition: d.condition,
     requirement: { deliveryId: id, proofIssuer: org.address, verifiers, k: 2 }, refundAfterDays: 1 });
-  const rec = await P.buildProofRecord({ deliveryId: id, profile: "bulk", goods: "water", value: 5, confirmations: [{ type: "recipient_code" }] });
+  const rec = await P.buildProofRecord({ deliveryId: id, profile: "bulk", goods: "water", value: 5, confirmations: [{ type: "recipient_code" }], verifyConfirmation: async () => true });   // stands in for checking the recipient's code
   rec.code = code;   // demo shortcut: a real app sends only a salted hash of the code
   const m = await P.mintProof(ctx.c, org, rec);
   const chk = await E.checkDelivery(ctx.c, { deliveryId: id, proofIssuer: org.address, minValue: 5, confirm: async r => r.code === code });
@@ -123,7 +123,7 @@ test("escrow", "Proof escrow: releases only after 2 of 3 independent approvals",
 });
 test("gated", "Proof-gated payout: paid only when bound to an existing proof", async (ctx, B) => {
   const G = B["proof-gated-payout"], P = B["proof-of-delivery"]; const [payer, partner] = await ctx.wallets(2);
-  const m = await P.mintProof(ctx.c, payer, await P.buildProofRecord({ deliveryId: "T-g", partner: partner.address, profile: "bulk", goods: "kits", value: 2, confirmations: [{ type: "recipient_code" }] }));
+  const m = await P.mintProof(ctx.c, payer, await P.buildProofRecord({ deliveryId: "T-g", partner: partner.address, profile: "bulk", goods: "kits", value: 2, confirmations: [{ type: "recipient_code" }], verifyConfirmation: async () => true }));
   const nft = m.nftId || (await P.readProofs(ctx.c, payer.address))[0].nftId;
   const pre = await G.presignPayout(ctx.c, payer, { destination: partner.address, amount: drops(2), proofNftId: nft, memo: "x402 test" });
   expect((await G.verifyPayout(ctx.c, { ...pre, proofNftId: "00".repeat(32) }, { proofIssuer: payer.address, confirm: async () => true })).ok === false, "unbound proof must fail");
@@ -164,8 +164,12 @@ test("dex", "Donor pays XRP, recipient receives a stable token in the same payme
   await ctx.submit(charity, { TransactionType: "TrustSet", Account: charity.address, LimitAmount: tok(100000) });
   await ctx.submit(issuer, { TransactionType: "OfferCreate", Account: issuer.address, TakerGets: tok(1000), TakerPays: drops(500) });
   const q = await X.quote(ctx.c, { token: { currency: CUR, issuer: issuer.address }, maxXrp: 5 });
-  const r = await X.payXrpReceiveToken(ctx.c, donor, { destination: charity.address, amountOut: tok(9.9), maxXrp: 5, memo: "runner DEX gift" });
-  return { note: `Quote: 5 XRP buys ${q.tokenOut.toFixed(2)} ${CUR}; donor paid XRP, charity received ${CUR}`, links: [r.hash] };
+  const cost = await X.costFor(ctx.c, tok(9.9));   // what 9.9 tokens cost right now; the payment may spend at most 2% more
+  expect(Number.isFinite(cost) && cost > 0, "the order book should give a price for 9.9 " + CUR);
+  let loose = ""; try { await X.payXrpReceiveToken(ctx.c, donor, { destination: charity.address, amountOut: tok(9.9), maxXrp: cost * 2, quotedXrp: cost }); loose = "SENT (bad)"; } catch (e) { loose = e.message; }
+  expect(loose !== "SENT (bad)", "a spending cap far above the quoted price must be refused");
+  const r = await X.payXrpReceiveToken(ctx.c, donor, { destination: charity.address, amountOut: tok(9.9), maxXrp: cost * 1.01, quotedXrp: cost, memo: "runner DEX gift" });
+  return { note: `Quote: 5 XRP buys ${q.tokenOut.toFixed(2)} ${CUR}; a cap of twice the quoted price was refused; donor paid about ${cost.toFixed(2)} XRP, charity received ${CUR}`, links: [r.hash] };
 });
 test("vault", "Time-locked slice: locked now, can't be opened early", async (ctx, B) => {
   const V = B["treasury-vault"]; const [tr] = await ctx.wallets(1);
@@ -234,6 +238,8 @@ test("rlusd", "Mainnet check: has Ripple allowed RLUSD in escrow?", async () => 
 
 /* ---- load the blocks unchanged (except how they find xrpl.js) as real ES modules ---- */
 let BLOCKS=null;
+/* Each block is loaded as its own module from the source embedded above. A block that imports a helper ("./own-newest.js")
+   gets that helper's module address written in, so the helpers load first. */
 /* Each block is loaded as its own module from the source embedded above. A block that imports a helper ("./own-newest.js")
    gets that helper's module address written in, so the helpers load first. */
 /* Each block is loaded as its own module from the source embedded above. A block that imports a helper ("./own-newest.js")

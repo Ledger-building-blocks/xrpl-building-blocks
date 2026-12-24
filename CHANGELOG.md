@@ -8,6 +8,7 @@ Every fix here was found by a round of deliberate attacks against the code, run 
 - **5-minute quickstart.** `docs/quickstart.md` and `examples/treasury-quickstart.mjs` set up a guarded treasury on Testnet, show two refusals and one honest payout, and say plainly what the quickstart shortens (the wait is back-dated, the votes are handed over, the gatekeeper runs in one process).
 - **Live demo and landing page.** `demo.html` runs the same flow in a browser with a link to every transaction. `index.html` is a plain front page that says where to start.
 - **Testnet test page repaired.** Its built-in copy of the blocks had fallen behind `blocks/` and could not have loaded the newer ones. It now carries the current blocks, and `test/pages.test.js` fails if a page's copy drifts again.
+- **Four Testnet page tests brought up to date.** Once the page ran the current blocks, four of its own tests failed, because the blocks had become stricter than the tests: a delivery confirmation now counts only when the caller's own check accepts it, and a token purchase now needs a quoted price to cap spending. The tests now supply both, and the purchase test also checks that a cap of twice the quoted price is refused.
 - **One claim softened.** The README said every safety check had been mutation-tested. That was not verified for every check, so it now says coverage is still being filled in.
 
 ## Round 83 (December 2026): a stronger lying-server guard
