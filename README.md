@@ -30,6 +30,13 @@ Each add-on also lives in its own repository with just its files and its own tes
 | Gift split | A gift and its whole split settle as one all-or-nothing Batch; pay in XRP, receive a stablecoin | [xrpl-gift-split](https://github.com/Ledger-building-blocks/xrpl-gift-split) |
 | Official addresses | Stops a hacked or look-alike website from swapping in a thief's address | [xrpl-official-addresses](https://github.com/Ledger-building-blocks/xrpl-official-addresses) |
 
+**Stand-alone add-ons.** These are not part of this repository's code or its 84 rounds. Each has its own repository, tests and attack rounds:
+
+| Add-on | What it's for | Repository |
+|---|---|---|
+| Rental deposit escrow | A security deposit held in escrow with a refund deadline, 2-of-3 settlement, and hashed move-in and move-out photo proofs | [xrpl-rental-deposit-escrow](https://github.com/Ledger-building-blocks/xrpl-rental-deposit-escrow) |
+| Contractor milestone escrow | Pay a contractor per finished milestone: one escrow per milestone, sign-off or inspector release, a refund deadline and an arbiter for disputes | [xrpl-contractor-milestone-escrow](https://github.com/Ledger-building-blocks/xrpl-contractor-milestone-escrow) |
+
 **Underneath all of them:** `blocks/ledger-quorum.js` lets any add-on read the ledger through two or more independent servers, so one hacked or lying server can't fool it.
 
 The companion watchdog, [Ledger Watch](https://github.com/Ledger-watch/ledger-watch), reads the ledger and flags patterns worth a closer look.
