@@ -80,9 +80,10 @@ const BIG = 10200;   // past every read limit used below
 
 // --- the treasury: has this proposal run? when was it posted? what left recently? who are its recipients? ---
 {
-  const c = ledger(), t = account(c), pid = hex(16);
-  c.send(t, { TransactionType: "AccountSet", Memos: memo({ t: "gov-proposal", p: pid }) });
-  c.send(t, { TransactionType: "Payment", Destination: xrpl.Wallet.generate().address, Amount: "5000000", Memos: gg.execMemo(pid) });
+  const c = ledger(), t = account(c), pay = { TransactionType: "Payment", Account: t.address, Destination: xrpl.Wallet.generate().address, Amount: "5000000" };
+  const proposal = await gg.createProposal(pay, { reason: "Well repair" }), pid = proposal.id;   // a real one: a bare id doesn't count as posted since round 85
+  c.send(t, { TransactionType: "AccountSet", Memos: gg.proposalMemo(proposal) });
+  c.send(t, { ...pay, Memos: gg.execMemo(pid) });
   c.send(t, { TransactionType: "AccountSet", Memos: gg.recipientsMemo({ add: ["rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY"] }) });
   const truth = { ran: await gg.executedOnLedger(c, t.address, pid, { pages: 2 }), posted: await gg.proposalPostedAt(c, t.address, pid, { pages: 2 }),
     out: JSON.stringify(await gg.outflowFromLedger(c, t.address, 30, Date.now(), 2)), rec: [...await gg.recipientsFromLedger(c, t.address, { pages: 2, coolDays: 0 })].join() };

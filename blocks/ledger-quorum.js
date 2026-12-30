@@ -53,7 +53,8 @@ async function allPages(c, query, field, maxPages) {
     marker = r.result.marker;
     if (marker === undefined || marker === null) { delete out.result.marker; return out; }
   }
-  throw new Error(`more than ${maxPages} pages of ${query.command}: the history is too long to read (fail closed)`);
+  // round 9: marked, so a reader that has another way to read a flooded history (own-chain.js) can take it
+  throw Object.assign(new Error(`more than ${maxPages} pages of ${query.command}: the history is too long to read (fail closed)`), { historyTooLong: true });
 }
 
 // round 17 review: one server written two ways (a trailing slash, upper-case host, the default port) is still one server
@@ -119,12 +120,25 @@ export function quorumClient(clients, { label = i => "server " + (i + 1), maxPag
     // round 19 review: when every server fails, the error is passed on only if every server gave the same error code
     // (a real "not found", say), so one lying server can't turn another's passing failure into "not found"
     if (!first.ok) {
+      if (answers.every(a => a.e && a.e.historyTooLong === true)) throw first.e;
       const code = e => { try { return (e && e.data && (e.data.error || e.data.error_code)) || null; } catch (_) { return null; } };
       const c0 = code(first.e);
       if (c0 === null || answers.some(a => code(a.e) !== c0)) throw new Error(`every server failed ${q.command}, and not with the same error: try again`);
       throw first.e;
     }
     return first.r;
+  }
+  /** Only the first page of a paged read, which every server must give the same (round 9). It says nothing about what
+   *  comes after it: the answer has no cursor, and `more` is true when any server has more. */
+  async function firstPage(q) {
+    const field = Object.hasOwn(PAGED, q.command) ? PAGED[q.command] : null;
+    if (!field || q.marker !== undefined) throw new Error("firstPage is for the start of a read that comes in pages");
+    if (!Number.isSafeInteger(q.ledger_index_max ?? q.ledger_index) || (q.ledger_index_max ?? q.ledger_index) < 1) throw new Error("firstPage needs a fixed validated ledger");
+    const answers = await Promise.all(clients.map(c => c.request(q)));
+    const bare = answers.map((r, i) => { if (!r || !r.result || !Array.isArray(r.result[field])) throw new Error(`${label(i)}'s ${q.command} answer has no ${field} list`);
+      const { marker, ...rest } = r.result; return { rest, more: marker !== undefined && marker !== null }; });
+    for (let i = 1; i < bare.length; i++) if (!same(bare[0].rest, bare[i].rest)) throw new Error(`servers disagree on ${q.command} (${label(0)} vs ${label(i)}): stop and find out which one is wrong`);
+    return { ...answers[0], result: { ...bare[0].rest, more: bare.some(b => b.more) } };
   }
   async function confirmEverywhere(hash, expect, signed, ledgerIndex) {
     for (let i = 1; i < clients.length; i++) {
@@ -166,7 +180,7 @@ export function quorumClient(clients, { label = i => "server " + (i + 1), maxPag
     return res;
   }
   return {
-    request, submitAndWait,
+    request, firstPage, submitAndWait,
     // round 17 review: a write must expire within 20 ledgers of the newest ledger EVERY server has validated (what
     // getLedgerIndex answers here), so the first server's later expiry is brought in when the servers are apart
     autofill: async (tx, n) => {
