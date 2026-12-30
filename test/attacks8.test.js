@@ -1,10 +1,9 @@
 /* Round 8: delivery partners gaming pallets, photos and payouts; a board that captures itself slowly; and new
    treasury variations (exchange deposit tags, future-dated proposals). "BLOCKED" is good. */
+import { pe, pgp as gate } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
 import * as gov from "../blocks/governance-gate.js";
-import * as pe from "../blocks/proof-escrow.js";
 import * as pod from "../blocks/proof-of-delivery.js";
-import * as gate from "../blocks/proof-gated-payout.js";
 import * as pallet from "../blocks/pallet-codes.js";
 import { makeTreasury, approve } from "./_gate-helpers.js";
 

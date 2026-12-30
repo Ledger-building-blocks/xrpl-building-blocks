@@ -1,8 +1,8 @@
 /* Round 7: the delivery escrow, donor cards, price feeds and gift split (untouched since round 3), plus new angles
    on the treasury: a stolen service share, a lying clock, the wrong network. "BLOCKED" is good. */
+import { pe } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
 import * as gov from "../blocks/governance-gate.js";
-import * as pe from "../blocks/proof-escrow.js";
 import * as card from "../blocks/donor-card.js";
 import * as oracle from "../blocks/price-oracle.js";
 import * as split from "../blocks/atomic-split.js";

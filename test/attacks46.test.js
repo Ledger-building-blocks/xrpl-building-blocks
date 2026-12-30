@@ -4,6 +4,7 @@
    - Homograph phishing: a look-alike domain (Cyrillic "а" for Latin "a") hosting a perfect copy. "BLOCKED" is good. */
 import * as xrpl from "xrpl";
 import * as oa from "../blocks/official-addresses.js";
+import { verify } from "./_real-ledger.js";
 const results = [], controls = [];
 async function attack(a, n, fn) { let v; try { v = (await fn()) ? "GOT THROUGH" : "BLOCKED"; } catch (e) { v = "BLOCKED"; if (process.env.WHY) console.log("   why: " + e.message); } results.push(v); console.log(`${v === "BLOCKED" ? "✓ BLOCKED    " : "✗ GOT THROUGH"}  [${a}] ${n}`); }
 async function control(n, fn) { let ok = false; try { ok = !!(await fn()); } catch (e) { console.log("   why: " + e.message); } controls.push(ok); console.log(`${ok ? "✓ WORKS      " : "✗ BROKEN     "}  [honest] ${n}`); }
@@ -22,7 +23,7 @@ function ledger(roots) { return { async request(q) {
 const site = "example.org", real = { root: W(), donate: W() }, thief = { root: W(), donate: W() };
 const toml = addrs => "[[ACCOUNTS]]\n" + addrs.map(a => `address = "${a}"`).join("\n[[ACCOUNTS]]\n");
 const roots = { [real.root]: { ageDays: 700, masterOff: true, signers: [W(), W(), W(), W(), W(), W(), W()], quorum: 4, list: [real.donate] } };
-const check = (addr, root, extra = {}, R = roots) => oa.verifyAgainstRoot(ledger(R), addr, { rootAddress: root, pinnedRoots: [root], tomlText: toml([addr]), ledgerDomainHex: hexOf(site), expectedDomain: site, ...extra }).then(r => r.ok);
+const check = (addr, root, extra = {}, R = roots) => verify(oa, ledger(R), addr, { rootAddress: root, pinnedRoots: [root], tomlText: toml([addr]), ledgerDomainHex: hexOf(site), expectedDomain: site, ...extra }).then(r => r.ok);
 
 await attack("DNS hijack", "Hijacked site names a brand-new single-key 'root' that lists the thief's address", async () =>
   check(thief.donate, thief.root, {}, { ...roots, [thief.root]: { ageDays: 0.1, list: [thief.donate] } }));
@@ -35,7 +36,7 @@ await attack("DNS hijack", "Patient attacker: a 1-year-old multisig root, but th
 await attack("DNS hijack", "Thief's address with the REAL root (root list doesn't include it)", async () => check(thief.donate, real.root));
 await attack("homograph", "Look-alike domain 'exаmple.org' (Cyrillic а): copy site, thief's root, Domain set to the look-alike", async () => {
   const fake = "exаmple.org", R = { ...roots, [thief.root]: { ageDays: 0.1, list: [thief.donate] } };
-  return oa.verifyAgainstRoot(ledger(R), thief.donate, { rootAddress: thief.root, pinnedRoots: [thief.root], tomlText: toml([thief.donate]), ledgerDomainHex: hexOf(fake), expectedDomain: fake }).then(r => r.ok); });
+  return verify(oa, ledger(R), thief.donate, { rootAddress: thief.root, pinnedRoots: [thief.root], tomlText: toml([thief.donate]), ledgerDomainHex: hexOf(fake), expectedDomain: fake }).then(r => r.ok); });
 
 await control("Real donation address, real (old, 4-of-7, master off) root: accepted", async () => check(real.donate, real.root));
 await control("Real root pinned by the app: accepted", async () => check(real.donate, real.root, { pinnedRoots: [real.root] }));

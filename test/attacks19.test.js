@@ -1,8 +1,8 @@
 /* Round 19: shrinking the board or the custodians (removals, not additions), and an organization rigging an escrow's
    terms so a partner who delivers never gets paid. "BLOCKED" is good. */
+import { pe } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
 import * as gov from "../blocks/governance-gate.js";
-import * as pe from "../blocks/proof-escrow.js";
 import { makeTreasury, approve } from "./_gate-helpers.js";
 
 const W = () => xrpl.Wallet.generate();

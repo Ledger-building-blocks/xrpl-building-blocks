@@ -1,7 +1,7 @@
+import { pe, pgp as gate, oa as official } from "./_old-ledgers.js";
 import assert from "node:assert/strict";
 import * as xrpl from "xrpl";
 import * as pod from "../blocks/proof-of-delivery.js";
-import * as gate from "../blocks/proof-gated-payout.js";
 import * as card from "../blocks/donor-card.js";
 import * as split from "../blocks/atomic-split.js";
 import * as board from "../blocks/board-multisig.js";
@@ -9,15 +9,13 @@ import * as oracle from "../blocks/price-oracle.js";
 import * as dex from "../blocks/dex-convert.js";
 import * as trig from "../blocks/treasury-triggers.js";
 import * as pallet from "../blocks/pallet-codes.js";
-import * as pe from "../blocks/proof-escrow.js";
 import * as vault from "../blocks/treasury-vault.js";
 import * as gov from "../blocks/governance-gate.js";
 import { makeTreasury } from "./_gate-helpers.js";
-import * as official from "../blocks/official-addresses.js";
 
 /* a tiny fake ledger: real signing/encoding, fake consensus */
 function fakeClient({ batch = true } = {}) {
-  const ok = new Set(), creds = {}, oracles = {}, nfts = {}, txsBy = {}, escrows = {}; let seq = 1; const log = [];
+  const ok = new Set(), creds = {}, oracles = {}, nfts = {}, txsBy = {}, escrows = {}; let seq = 1, tip = 9e6 - 20; const log = [];
   const apply = blob => { const t = xrpl.decode(blob);
     if (t.TransactionType === "Batch" && !batch) throw new Error("temDISABLED");
     log.push(t.TransactionType + (t.Signers ? `(${t.Signers.length})` : ""));
@@ -41,7 +39,9 @@ function fakeClient({ batch = true } = {}) {
       if (tx.TransactionType === "Batch") tx.RawTransactions.forEach(r => Object.assign(r.RawTransaction, { Sequence: seq++, Fee: "0", SigningPubKey: "" })); return tx; },
     async submitAndWait(b) { return apply(b); },
     async submit(b) { const t = xrpl.decode(b); if (t.Signers && t.Signers.length < 3) return { result: { engine_result: "tefBAD_QUORUM" } }; apply(b); return { result: { engine_result: "tesSUCCESS" } }; },
+    async pause() { tip += 1e7; },   // waiting: the ledger moves on
     async request(r) {
+      if (r.command === "ledger" && r.ledger_index === "validated") return { result: { validated: true, ledger_index: tip, ledger: { ledger_index: tip, close_time: Math.floor(Date.now() / 1000) - 946684800 } } };
       if (r.command === "tx") { if (ok.has(r.transaction)) return { result: { validated: true, meta: { TransactionResult: "tesSUCCESS" } } }; throw new Error("txnNotFound"); }
       if (r.command === "ledger_entry" && r.credential) { const c = creds[r.credential.subject]; if (!c) throw new Error("entryNotFound"); return { result: { node: { Flags: c.acc ? 0x10000 : 0, Expiration: c.exp } } }; }
       if (r.command === "ledger_entry" && r.oracle) return { result: { node: oracles[r.oracle.account] } };

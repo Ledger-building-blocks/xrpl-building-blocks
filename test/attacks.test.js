@@ -1,16 +1,14 @@
 /* Adversarial tests: each one is a real-world trick. "BLOCKED" is good; "GOT THROUGH" is a hole. */
+import { pe, pgp as gate, oa as official } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
 import nodeCrypto from "crypto";
 import * as pod from "../blocks/proof-of-delivery.js";
-import * as pe from "../blocks/proof-escrow.js";
 import * as gov from "../blocks/governance-gate.js";
 import * as split from "../blocks/atomic-split.js";
 import * as card from "../blocks/donor-card.js";
 import * as oracle from "../blocks/price-oracle.js";
 import * as trig from "../blocks/treasury-triggers.js";
-import * as official from "../blocks/official-addresses.js";
 import * as pallet from "../blocks/pallet-codes.js";
-import * as gate from "../blocks/proof-gated-payout.js";
 
 const W = () => xrpl.Wallet.generate();
 function fakeLedger() {

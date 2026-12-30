@@ -1,11 +1,10 @@
 /* Round 3: attacks on who the code trusts. "BLOCKED" is good; "WORKS" means an honest user still gets through. */
+import { pe, pgp as gate } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
 import nodeCrypto from "crypto";
 import * as gov from "../blocks/governance-gate.js";
 import { makeTreasury, approve } from "./_gate-helpers.js";
 import * as pod from "../blocks/proof-of-delivery.js";
-import * as pe from "../blocks/proof-escrow.js";
-import * as gate from "../blocks/proof-gated-payout.js";
 import * as oracle from "../blocks/price-oracle.js";
 
 const W = () => xrpl.Wallet.generate();

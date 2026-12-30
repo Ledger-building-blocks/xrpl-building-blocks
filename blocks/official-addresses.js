@@ -14,8 +14,12 @@
 
 /** Minimal parser for the [[ACCOUNTS]] tables in an xrp-ledger.toml file. */
 export function parseTomlAccounts(text) {
-  const out = []; let cur = null;
+  const out = []; let cur = null, long = null;
   for (const raw of text.split(/\r?\n/)) {
+    // round 85: text inside a """long string""" is just text, even if it looks like an account entry
+    if (long) { if (raw.includes(long)) long = null; continue; }
+    const q = /^\s*#/.test(raw) ? null : raw.match(/"""|'''/);
+    if (q) { if (raw.split(q[0]).length % 2 === 0) long = q[0]; continue; }
     const line = raw.replace(/#.*$/, "").trim(); if (!line) continue;
     if (line === "[[ACCOUNTS]]") { cur = Object.create(null); out.push(cur); continue; }   // keys come from a website: no built-in names
     if (line.startsWith("[")) { cur = null; continue; }
@@ -25,7 +29,8 @@ export function parseTomlAccounts(text) {
 }
 /** Ledger Domain fields are hex; decode to text. */
 export const domainFromHex = hex => { try { return decodeURIComponent(hex.replace(/../g, "%$&")); } catch (_) { return ""; } };
-/** The check a donation page runs before showing or using an address. */
+/** Two of the three checks: the website's file and the Domain the CALLER says the account has. NOT enough on its own: whoever
+    controls the website can pass both. A donation page or wallet runs verifyAgainstRoot (below), which includes this. */
 /* network: the network the address will be used on ("main", "testnet", …). An entry the file marks for another network
    doesn't count, so a Testnet address can't be passed off for real donations. Entries without a network are mainnet. */
 export function verifyOfficialAddress(address, { tomlText, ledgerDomainHex, expectedDomain, network = "main" } = {}) {
@@ -72,7 +77,8 @@ function newestList(entries, rootAddress) {
 export async function officialListOnLedger(client, rootAddress, maxPages = 50) {
   let marker; const all = [];   // page through everything, so dust spam can't push the real list out of view
   for (let i = 0; i < maxPages; i++) {
-    const r = await client.request({ command: "account_tx", account: rootAddress, limit: 200, marker });
+    let r; try { r = await client.request(marker === undefined ? { command: "account_tx", account: rootAddress, limit: 200 } : { command: "account_tx", account: rootAddress, limit: 200, marker }); }
+    catch (e) { if (e && e.historyTooLong === true) break; throw e; }   // several servers page on their own: same way out
     all.push(...(r.result.transactions || []));
     marker = r.result.marker; if (!marker) return newestList(all, rootAddress);
   }
@@ -100,16 +106,30 @@ export function fewestSigners(signerList) {
 /** How many different accounts in a signer list can actually sign (weight above 0). */
 export const realSigners = signerList => new Set((signerList.SignerEntries || []).map(e => (e && e.SignerEntry) || e || {}).filter(x => typeof x.Account === "string" && Number(x.SignerWeight) > 0).map(x => x.Account)).size;
 export async function rootStatus(client, rootAddress, rules = ROOT_RULES) {
-  const problems = [];
-  try { const d = (await client.request({ command: "account_info", account: rootAddress, ledger_index: "validated" })).result.account_data;
+  const problems = []; let now = null, seq = null;
+  try { const r = (await client.request({ command: "ledger", ledger_index: "validated" })).result, l = r.ledger || {};
+    const index = Number(r.ledger_index ?? l.ledger_index), time = Number(l.close_time);
+    if (r.validated !== true || !Number.isSafeInteger(index) || !Number.isSafeInteger(time)) throw new Error("not validated");
+    if (Math.abs(Date.now() / 1000 - 946684800 - time) > 3600) problems.push("this device's clock and the ledger's are more than an hour apart: one of them is wrong");
+    now = { index, time }; }
+  catch (_) { problems.push("couldn't read the ledger's own clock"); }
+  try { const info = (await client.request({ command: "account_info", account: rootAddress, ledger_index: "validated" })).result, d = info.account_data;
+    if (info.validated !== true || !d || d.Account !== rootAddress) { problems.push("the root account's settings weren't answered from a validated ledger"); return problems; }
+    seq = Number(d.Sequence);
     if (!((Number(d.Flags) || 0) & 0x00100000)) problems.push("the root account's master key is still on (a real root is board-controlled only)");
     if (d.RegularKey) problems.push("the root account has a regular key, which can sign alone (a real root is board-controlled only)"); }
   catch (_) { problems.push("the root account doesn't exist on this network"); return problems; }
-  try { const sl = ((await client.request({ command: "account_objects", account: rootAddress, type: "signer_list", ledger_index: "validated" })).result.account_objects || [])[0];
+  try { const so = (await client.request({ command: "account_objects", account: rootAddress, type: "signer_list", ledger_index: "validated" })).result, sl = so.validated === true ? (so.account_objects || [])[0] : null;
     if (!sl || realSigners(sl) < rules.minSigners || fewestSigners(sl) < rules.minQuorum) problems.push(`the root account isn't controlled by a board (needs at least ${rules.minSigners} signers, and at least ${rules.minQuorum} of them to sign anything)`); }
   catch (_) { problems.push("couldn't read the root account's signers"); }
-  try { const first = ((await client.request({ command: "account_tx", account: rootAddress, limit: 1, forward: true })).result.transactions || [])[0];
-    const tx = first && (first.tx_json || first.tx), ageDays = tx && tx.date != null ? (Date.now() / 1000 - (tx.date + 946684800)) / 86400 : 0;
+  try { const q = { command: "account_tx", account: rootAddress, limit: 1, forward: true };
+    // several servers (ledger-quorum.js) read whole lists on their own, so they have their own way to give only the start
+    const h = typeof client.firstPage === "function" && now ? await client.firstPage({ ...q, ledger_index_max: now.index }) : await client.request(q);
+    const first = (h.result.transactions || [])[0], tx = first && first.validated === true ? first.tx_json || first.tx : null;
+    // measured on the ledger's clock. An account that was deleted and made again keeps its old history, but starts over
+    // with a sequence number no smaller than the ledger it was made in: one that recent isn't an old account (round 85)
+    let ageDays = tx && Number.isFinite(tx.date) && now ? (now.time - tx.date) / 86400 : 0;
+    if (now && Number.isSafeInteger(seq) && seq > 1 && seq > now.index - rules.minAgeDays * 86400 / 5) ageDays = Math.min(ageDays, Math.max(0, now.index - seq) * 4 / 86400);
     if (!(ageDays >= rules.minAgeDays)) problems.push(`the root account is only ${Math.max(0, Math.floor(ageDays))} days old (a real root is at least ${rules.minAgeDays}): possibly set up during a site takeover`); }
   catch (_) { problems.push("couldn't read when the root account was created"); }
   return problems;
@@ -121,10 +141,26 @@ export function mixedScriptDomain(domain) {
   const d = String(domain);
   return !/^[A-Za-z0-9.-]+$/.test(d) || d.split(".").some(l => /^xn--/i.test(l));
 }
-/** Full check: listed by the root account on the ledger AND in the toml AND Domain matches, and the root is genuine. */
-export async function verifyAgainstRoot(client, address, { rootAddress, pinnedRoots = null, tomlText, ledgerDomainHex, expectedDomain, network = "main", rootRules = ROOT_RULES }) {
+const NETWORK_IDS = { main: 0, mainnet: 0, testnet: 1, devnet: 2 };
+/** Full check: listed by the root account on the ledger AND in the toml AND Domain matches, and the root is genuine.
+    The account's Domain is read from the ledger here (round 85: it used to be whatever the page passed in, and a hijacked
+    page passes what it likes; ledgerDomainHex is ignored now). The server must also be on the network you name: pass
+    networkId for one that isn't main, testnet or devnet.
+    One server can lie about all of this at once. For real donations pass a client made of several servers run by
+    different people: quorumClient([a, b]) from ledger-quorum.js. */
+export async function verifyAgainstRoot(client, address, { rootAddress, pinnedRoots = null, tomlText, expectedDomain, network = "main", networkId = null, rootRules = ROOT_RULES }) {
+  let ledgerDomainHex = "", unread = null;
+  try { const r = (await client.request({ command: "account_info", account: address, ledger_index: "validated" })).result;
+    if (r.validated !== true || !r.account_data || r.account_data.Account !== address) throw new Error("not from a validated ledger");
+    ledgerDomainHex = r.account_data.Domain || ""; }
+  catch (e) { unread = "couldn't read this account from the ledger, so its Domain isn't known"; }
   const base = verifyOfficialAddress(address, { tomlText, ledgerDomainHex, expectedDomain, network });
-  const problems = [...base.problems];
+  const problems = [...base.problems]; if (unread) problems.push(unread);
+  const wantNet = networkId ?? NETWORK_IDS[String(network).toLowerCase()];
+  try { const id = ((await client.request({ command: "server_info" })).result.info || {}).network_id;
+    if (!Number.isInteger(wantNet)) problems.push(`"${network}" isn't a network this check knows: pass its networkId`);
+    else if (id !== wantNet) problems.push(`the server is on network ${id ?? "unknown"}, not ${network}: an address checked there says nothing about ${network}`); }
+  catch (_) { problems.push("couldn't tell which network the server is on"); }
   if (mixedScriptDomain(expectedDomain)) problems.push(`"${expectedDomain}" mixes alphabets or uses an encoded name: it may be a look-alike of a real domain`);
   if (!Array.isArray(pinnedRoots) || !pinnedRoots.length) problems.push("no root account is built into this app (pinnedRoots), so a taken-over website could name its own root: refused");
   else if (!pinnedRoots.includes(rootAddress)) problems.push("that isn't the organization's root account as built into this app: the website may have been taken over");

@@ -12,7 +12,8 @@ const results = [], controls = [];
 async function attack(a, n, fn) { let v; try { v = (await fn()) ? "GOT THROUGH" : "BLOCKED"; } catch (e) { v = "BLOCKED"; if (process.env.WHY) console.log("   why: " + e.message); } results.push(v); console.log(`${v === "BLOCKED" ? "✓ BLOCKED    " : "✗ GOT THROUGH"}  [${a}] ${n}`); }
 async function control(n, fn) { let ok = false; try { ok = !!(await fn()); } catch (e) { console.log("   why: " + e.message); } controls.push(ok); console.log(`${ok ? "✓ WORKS      " : "✗ BROKEN     "}  [honest] ${n}`); }
 const org = xrpl.Wallet.generate();
-function net({ fee = "12", submitError = null }) { const sent = []; return { sent,
+function net({ fee = "12", submitError = null }) { const sent = []; let at = 990; return { sent, pause: async () => { at += 20; },
+  async request(q) { if (q.command === "ledger") return { result: { validated: true, ledger_index: at } }; throw new Error("txnNotFound"); },
   async autofill(t) { return { ...t, Fee: fee, Sequence: 5, LastLedgerSequence: 999 }; },
   async submitAndWait(blob) { sent.push(xrpl.decode(blob)); if (submitError) throw new Error(submitError); return { result: { validated: true, hash: "H", meta: { TransactionResult: "tesSUCCESS", nftoken_id: "00".repeat(32) } } }; } }; }
 const rec = { t: "pod", id: "D-1", s: 1 };

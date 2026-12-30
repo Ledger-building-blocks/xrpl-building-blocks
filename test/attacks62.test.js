@@ -7,6 +7,7 @@
      alone meets the quorum (the Ronin/Harmony lesson: "5 of 9" that is really "1"). "BLOCKED" is good. */
 import * as xrpl from "xrpl";
 import * as oa from "../blocks/official-addresses.js";
+import { verify } from "./_real-ledger.js";
 const results = [], controls = [];
 async function attack(a, n, fn) { let v; try { v = (await fn()) ? "GOT THROUGH" : "BLOCKED"; } catch (e) { v = "BLOCKED"; if (process.env.WHY) console.log("   why: " + e.message); } results.push(v); console.log(`${v === "BLOCKED" ? "✓ BLOCKED    " : "✗ GOT THROUGH"}  [${a}] ${n}`); }
 async function control(n, fn) { let ok = false; try { ok = !!(await fn()); } catch (e) { console.log("   why: " + e.message); } controls.push(ok); console.log(`${ok ? "✓ WORKS      " : "✗ BROKEN     "}  [honest] ${n}`); }
@@ -26,7 +27,7 @@ const toml = a => `[[ACCOUNTS]]\naddress = "${a}"`;
 const seven = () => [W(), W(), W(), W(), W(), W(), W()];
 const goodRoot = list => ({ ageDays: 700, masterOff: true, signers: seven(), quorum: 4, list });
 const R = { [real.root]: goodRoot([real.donate]), [thief.root]: goodRoot([thief.donate]) };   // the thief's root is old and multisig too
-const run = (addr, root, domain, extra = {}, roots = R) => oa.verifyAgainstRoot(ledger(roots), addr, { rootAddress: root, tomlText: toml(addr), ledgerDomainHex: hexOf(domain), expectedDomain: domain, ...extra }).then(r => r.ok);
+const run = (addr, root, domain, extra = {}, roots = R) => verify(oa, ledger(roots), addr, { rootAddress: root, tomlText: toml(addr), ledgerDomainHex: hexOf(domain), expectedDomain: domain, ...extra }).then(r => r.ok);
 
 await attack("homograph", "Domain written entirely in Cyrillic letters that look Latin ('рау.org' for 'pay.org'): nothing is 'mixed'", () =>
   run(thief.donate, thief.root, "рау.org", { pinnedRoots: [thief.root] }));
@@ -41,7 +42,7 @@ await attack("hidden single key", "Pinned root has its master key off but a Regu
 await attack("hidden single key", "Pinned root's signer list is 7 names, but one signer's weight alone meets the quorum", () =>
   run(thief.donate, real.root, site, { pinnedRoots: [real.root] }, { ...R, [real.root]: { ...goodRoot([thief.donate]), weights: [4, 1, 1, 1, 1, 1, 1] } }));
 await attack("hidden single key", "Two signers whose weights together meet the quorum when the rules ask for 3", () =>
-  oa.verifyAgainstRoot(ledger({ ...R, [real.root]: { ...goodRoot([thief.donate]), weights: [2, 2, 1, 1, 1, 1, 1] } }), thief.donate,
+  verify(oa, ledger({ ...R, [real.root]: { ...goodRoot([thief.donate]), weights: [2, 2, 1, 1, 1, 1, 1] } }), thief.donate,
     { rootAddress: real.root, pinnedRoots: [real.root], tomlText: toml(thief.donate), ledgerDomainHex: hexOf(site), expectedDomain: site, rootRules: { ...oa.ROOT_RULES, minQuorum: 3 } }).then(r => r.ok));
 
 await control("Real address, real pinned root (4-of-7, equal weights): accepted", () => run(real.donate, real.root, site, { pinnedRoots: [real.root] }));

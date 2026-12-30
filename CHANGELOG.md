@@ -29,6 +29,40 @@ The memo that starts the waiting period used to hold only the proposal's id. Any
 - A proposal too long for the ledger's memo space is refused when it's created, and so is a reason with hidden or text-reversing characters.
 - **It stays on the ledger for good.** Keep private people's names and details out of the reason.
 
+**Proof escrow and proof-gated payouts** (28 attacks, 27 got through before; 9 honest checks)
+
+Changes for callers:
+
+- **`checkEscrowDelivery` needs `payoutLimit`**, the most this delivery may pay. The minimum value in the escrow's memo is the organization's own number: 100,000 XRP could be locked against a delivery worth 100. Pass `false` only if you compare the amount yourself.
+- **A proof must name its delivery** for `verifyPayout` and `settlePayout` (or pass `requireDeliveryId: false`).
+- **A signed payment may stay valid for about an hour** (`maxLedgersAhead`), not for years.
+- A pretend or custom client must answer `ledger` with the validated ledger and its close time.
+
+What was fixed:
+
+- **A spent secret could lock new money.** Only open escrows were checked for a reused secret. One from a finished escrow is public, so anyone could have taken the new money. The whole history is checked now, in any letter case.
+- **One delivery could be paid twice:** by minting a second proof for it (burning the first one or not), or with an escrow made with a ticket, whose number the check read as 0.
+- **A stranger could stop a partner from ever being paid** by sending one drop with the proof's public number: "already paid". What counts now is what really arrived: at least half of the payment, or anything from a payer you name in `funders`.
+- **A photo could be used again** once the first proof was burned, or when the issuer held more proofs than were read.
+- The refund date and the partner's "is there time to deliver?" used this computer's clock. They use the ledger's.
+- A server could ask for a huge fee on presigned payouts, locks and releases. Above 0.5 XRP is refused.
+- Asking for a check of thousands of share groups hung the program. It is refused.
+- `minApprovals` lets a checker, and the organization, insist on more approvals for a large payout.
+- The transaction that created an escrow must be validated, be the right one, and match the escrow.
+
+**Official addresses** (13 attacks, 11 got through before; 4 honest checks)
+
+- **The page said what the account's Domain was.** `verifyAgainstRoot` now reads it from the ledger. `ledgerDomainHex` is ignored.
+- **Nothing checked which network the server was on.** A Testnet list could have passed for the main network. The server must be on the network you name (`networkId` for any other network).
+- **A root that was deleted and made again** kept its old history, so it passed as old. And its age was measured with this device's clock.
+- The root's settings, signers and history must come from a validated ledger.
+- Text inside a long description in the website's file could be read as an account.
+- One claim was checked on the real ledger and was wrong: the newer API does give a transaction's date.
+
+**Sending**
+
+- **"Refused" is one server's word.** A server could pass a payment on and then answer that it was malformed. That was read as "never sent", so it could be sent again. And when the look-up afterwards failed, that counted as "not there". Now the ledger itself is waited for (about a minute) until the transaction is found or can no longer land.
+
 **Shared helpers** (found in the same week's review of another add-on)
 
 - `own-chain.js` and `ledger-quorum.js` now work together: with several servers, an account whose history strangers had filled couldn't be read through its own chain. The quorum says when a history is too long and has `firstPage()` for the start of a list.

@@ -1,8 +1,7 @@
 /* Round 58: random-input stress test of rounds 54-57 (escrow secret reuse, double-dipping, gift references, receipts).
    Random ledger histories; each answer is checked against a rule written separately here. */
+import { pe, pgp } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
-import * as pe from "../blocks/proof-escrow.js";
-import * as pgp from "../blocks/proof-gated-payout.js";
 import * as card from "../blocks/donor-card.js";
 let seed = Number(process.env.SEED || 58); const R = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 const pick = a => a[Math.floor(R() * a.length)], int = (a, b) => a + Math.floor(R() * (b - a + 1));
@@ -36,7 +35,7 @@ const iss = W(), partner = W(), nid = seq => { const scr = (7001 ^ ((Math.imul(3
 for (let run = 0; run < 300; run++) {
   const id = nid(int(1, 1e6)), inv = await pgp.invoiceIdFor(id), payer = W(), others = [W(), W()];
   const hist = []; for (let k = 0; k < int(0, 4); k++) hist.push({ from: pick([payer, ...others]), to: pick([partner, W()]), inv: pick([inv, inv, "00".repeat(32)]), ok: pick([true, true, false]) });
-  const asTx = h => ({ tx_json: { TransactionType: "Payment", Account: h.from, Destination: h.to, InvoiceID: h.inv }, meta: { TransactionResult: h.ok ? "tesSUCCESS" : "tecPATH_DRY" } });
+  const asTx = h => ({ tx_json: { TransactionType: "Payment", Account: h.from, Destination: h.to, Amount: "1000", InvoiceID: h.inv }, meta: { TransactionResult: h.ok ? "tesSUCCESS" : "tecPATH_DRY" } });
   const L = { async request(q) { if (q.command === "account_nfts") return { result: { account_nfts: [{ NFTokenID: id, Issuer: iss, NFTokenTaxon: 7001, URI: xrpl.convertStringToHex(JSON.stringify({ id: "D", pa: partner })) }] } };
     if (q.command === "account_tx") return { result: { transactions: hist.filter(h => h.from === q.account || h.to === q.account).map(asTx) } }; throw new Error("x"); } };
   const blob = xrpl.encode({ TransactionType: "Payment", Account: payer, Destination: partner, Amount: "1000", InvoiceID: inv, Sequence: 1, Fee: "12", LastLedgerSequence: 99999, SigningPubKey: "" });

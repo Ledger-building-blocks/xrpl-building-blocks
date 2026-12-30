@@ -1,8 +1,8 @@
 /* Round 17: an organization that writes "confirmed by an outsider" into its own proof, and board members paying
    themselves through the approved-recipient list. "BLOCKED" is good. */
+import { pgp as gate } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
 import * as gov from "../blocks/governance-gate.js";
-import * as gate from "../blocks/proof-gated-payout.js";
 import { makeTreasury, approve } from "./_gate-helpers.js";
 
 const W = () => xrpl.Wallet.generate();

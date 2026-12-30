@@ -1,8 +1,7 @@
 /* Round 57: double-dipping. Real pattern copied: one expense claimed from two funders (a staple of grant-fraud cases),
    and one gift counted twice. "BLOCKED" is good. */
+import { pe, pgp } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
-import * as pgp from "../blocks/proof-gated-payout.js";
-import * as pe from "../blocks/proof-escrow.js";
 import * as card from "../blocks/donor-card.js";
 const results = [], controls = [];
 async function attack(a, n, fn) { let v; try { v = (await fn()) ? "GOT THROUGH" : "BLOCKED"; } catch (e) { v = "BLOCKED"; if (process.env.WHY) console.log("   why: " + e.message); } results.push(v); console.log(`${v === "BLOCKED" ? "✓ BLOCKED    " : "✗ GOT THROUGH"}  [${a}] ${n}`); }
@@ -26,10 +25,10 @@ const org = W(), RE = 946684800, pod = { NFTokenID: "AA".repeat(32), Issuer: org
 const peMemo = o => [{ Memo: { MemoData: xrpl.convertStringToHex(JSON.stringify({ t: "pe", ...o })) } }];
 const escrowLedger = (escrows) => ({ async request(q) {
   if (q.command === "ledger_entry") { const e = escrows.find(x => x.seq === q.escrow.seq); if (!e) throw new Error("entryNotFound"); return { result: { node: { Account: org, Destination: partner, Amount: "1000000000", PreviousTxnID: "C" + e.seq, index: "E" + e.seq } } }; }
-  if (q.command === "tx") { const e = escrows.find(x => "C" + x.seq === q.transaction); return { result: { tx_json: { TransactionType: "EscrowCreate", Account: org, Destination: partner, Sequence: e.seq, Memos: peMemo({ d: e.d, pi: org, mv: 5000 }) } } }; }
+  if (q.command === "tx") { const e = escrows.find(x => "C" + x.seq === q.transaction); return { result: { tx_json: { TransactionType: "EscrowCreate", Account: org, Destination: partner, Sequence: e.seq, Memos: peMemo({ d: e.d, pi: org, k: 2, mv: 5000 }) } } }; }
   if (q.command === "account_nfts") return { result: { account_nfts: q.account === org ? [pod] : [] } };
   if (q.command === "account_objects") return { result: { account_objects: escrows.map(e => ({ LedgerEntryType: "Escrow", Account: org, Destination: partner, PreviousTxnID: "C" + e.seq, index: "E" + e.seq })) } };
-  if (q.command === "account_tx") return { result: { transactions: escrows.map(e => ({ tx_json: { TransactionType: "EscrowCreate", Account: org, Destination: partner, Sequence: e.seq, Memos: peMemo({ d: e.d, pi: org, mv: 5000 }) }, meta: { TransactionResult: "tesSUCCESS" } })) } };
+  if (q.command === "account_tx") return { result: { transactions: escrows.map(e => ({ tx_json: { TransactionType: "EscrowCreate", Account: org, Destination: partner, Sequence: e.seq, Memos: peMemo({ d: e.d, pi: org, k: 2, mv: 5000 }) }, meta: { TransactionResult: "tesSUCCESS" } })) } };
   throw new Error("unexpected " + q.command); } });
 await attack("double-dip", "Two escrows both name delivery D9; the checker approves the second one too", async () =>
   (await pe.checkEscrowDelivery(escrowLedger([{ seq: 1, d: "D9" }, { seq: 2, d: "D9" }]), { requirePhoto: false, owner: org, sequence: 2, confirm: async () => true })).ok);

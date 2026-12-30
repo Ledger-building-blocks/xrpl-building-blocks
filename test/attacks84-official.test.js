@@ -9,6 +9,7 @@
    Resembles: Squarespace DNS hijacks (Jul 2024), and every stale revocation list in web security.
    Each attack must be refused FOR ITS OWN REASON. "BLOCKED" is good. */
 import * as oa from "../blocks/official-addresses.js";
+import { verify } from "./_real-ledger.js";
 const results = [], controls = [];
 async function attack(a, n, fn) { let v; try { v = (await fn()) ? "GOT THROUGH" : "BLOCKED"; } catch (e) { v = "GOT THROUGH"; console.log("   crashed: " + e.message); } results.push(v); console.log(`${v === "BLOCKED" ? "✓ BLOCKED    " : "✗ GOT THROUGH"}  [${a}] ${n}`); }
 async function control(n, fn) { let ok = false; try { ok = !!(await fn()); } catch (e) { console.log("   why: " + e.message); } controls.push(ok); console.log(`${ok ? "✓ WORKS      " : "✗ BROKEN     "}  [honest] ${n}`); }
@@ -79,7 +80,7 @@ const rootLedger = ({ flags = 0x00100000, regularKey = null, signers = 7, weight
   if (q.command === "account_tx" && q.forward) return { result: { transactions: [{ tx_json: { date: nowR() - ageDays * DAY } }] } };
   if (q.command === "account_tx") return { result: { transactions: list ? [pub(list, 500)] : [] } };
   throw new Error("not mocked " + q.command); } });
-const full = (L = {}, o = {}) => oa.verifyAgainstRoot(rootLedger(L), o.address ?? GOOD, { rootAddress: ROOT, pinnedRoots: [ROOT], tomlText: toml([{ address: GOOD }, { address: THIEF }]), ledgerDomainHex: hex("charity.example"), expectedDomain: "charity.example", ...o });
+const full = (L = {}, o = {}) => verify(oa, rootLedger(L), o.address ?? GOOD, { rootAddress: ROOT, pinnedRoots: [ROOT], tomlText: toml([{ address: GOOD }, { address: THIEF }]), ledgerDomainHex: hex("charity.example"), expectedDomain: "charity.example", ...o });
 await attack("root", "The root's master key is still on (one stolen key controls the list)", async () => !only(await full({ flags: 0 }), /master key is still on/));
 await attack("root", "The root has a regular key that can sign alone", async () => !only(await full({ regularKey: THIEF }), /has a regular key/));
 await attack("root", "The root has only two signers", async () => !only(await full({ signers: 2, quorum: 2 }), /isn't controlled by a board/));
@@ -109,7 +110,7 @@ const world2 = ({ entries, quorum = 2, listTxs = [pub([GOOD], 200)], flood = fal
   if (q.command === "account_tx" && q.forward) return { result: { transactions: [{ tx_json: { date: 1 } }] } };
   if (q.command === "account_tx") { if (flood) return { result: { transactions: [pub(null, 5, { memos: [note("x")] })], marker: "more" } }; return { result: { transactions: listTxs } }; }
   throw new Error("not mocked " + q.command); } });
-const check2 = (client, o = {}) => oa.verifyAgainstRoot(client, GOOD, { rootAddress: ROOT, pinnedRoots: [ROOT], tomlText: toml2(GOOD), ledgerDomainHex: hex(DOMAIN2), expectedDomain: DOMAIN2, ...o });
+const check2 = (client, o = {}) => verify(oa, client, GOOD, { rootAddress: ROOT, pinnedRoots: [ROOT], tomlText: toml2(GOOD), ledgerDomainHex: hex(DOMAIN2), expectedDomain: DOMAIN2, ...o });
 const S2 = ["rSignerOnexxxxxxxxxxxxxxxxxxxxxxxx1", "rSignerTwoxxxxxxxxxxxxxxxxxxxxxxxx1", "rSignerThreexxxxxxxxxxxxxxxxxxxxxx1"];
 await attack("board", "The root's 'board of three' is ONE account listed three times", async () => (await check2(world2({ entries: [[S2[0], 1], [S2[0], 1], [S2[0], 1]] }))).ok);
 await attack("board", "Two real signers and one account listed twice", async () => (await check2(world2({ entries: [[S2[0], 1], [S2[1], 1], [S2[1], 1]] }))).ok);

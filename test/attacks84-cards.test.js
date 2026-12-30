@@ -135,7 +135,7 @@ await attack("no card", "A chargeback for someone with no card", async () => !th
 await attack("no card", "A lost-wallet replacement for someone with no card on record", async () => !(await rejects(() => card.replaceCard(L(goodCred("x")), issuer, card.createCardRegistry(), "nobody", W(), {}, { kycIssuer: kyc }), /no card on record for this person/)));
 /* sending: a ledger that answers in different ways */
 const net = ({ fee = "12", answer = null, fail = null, ledgerIndex = 100 } = {}) => { const sent = []; let seq = 1, n = 0;
-  return { sent, autofill: async t => ({ Fee: fee, Sequence: seq++, LastLedgerSequence: 500, ...t }),
+  return { sent, pause: async () => { ledgerIndex += 500; }, autofill: async t => ({ Fee: fee, Sequence: seq++, LastLedgerSequence: 500, ...t }),
     submitAndWait: async blob => { const d = xrpl.decode(blob); sent.push(d); if (fail) { const e = fail(d, sent.length); if (e) throw e; } return answer ? answer(d, blob) : { result: { hash: xrpl.hashes.hashSignedTx(blob), validated: true, meta: { TransactionResult: "tesSUCCESS", nftoken_id: NFT(2000 + (++n)), offer_id: NFT(6000 + n) } } }; },
     request: async q => { if (q.command === "ledger") return { result: { validated: true, ledger_index: ledgerIndex } }; throw new Error("txnNotFound"); } }; };
 const burn = c => card.revokeCard(c, issuer, D1, NFT(1));

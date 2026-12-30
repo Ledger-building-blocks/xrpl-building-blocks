@@ -1,16 +1,14 @@
 /* Round 50: mutation sweep. Every safety check in every block was switched off one at a time; a check whose removal
    no test noticed was only ever tested together with another rule that also blocked the attack. Each attack below
    breaks exactly ONE rule and leaves everything else valid, so each rule now has to stand on its own. */
+import { pe, pgp, oa } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
 import * as split from "../blocks/atomic-split.js";
 import * as bm from "../blocks/board-multisig.js";
-import * as pgp from "../blocks/proof-gated-payout.js";
-import * as pe from "../blocks/proof-escrow.js";
 import * as pod from "../blocks/proof-of-delivery.js";
 import * as rc from "../blocks/recipient-codes.js";
 import * as pal from "../blocks/pallet-codes.js";
 import * as card from "../blocks/donor-card.js";
-import * as oa from "../blocks/official-addresses.js";
 import * as po from "../blocks/price-oracle.js";
 import * as trig from "../blocks/treasury-triggers.js";
 import * as vault from "../blocks/treasury-vault.js";
@@ -237,7 +235,7 @@ await attack("failed tx", "Board's signer-list change FAILED on the ledger, but 
 await attack("failed tx", "Master-key switch-off FAILED, but the helper reports success (treasury still has a single key)", async () => !(await refused(/tecNO_PERMISSION/, () => bm.disableMasterKey(failing, w1))));
 await attack("failed tx", "Donor card minting FAILED, but a card is recorded", async () => !(await refused(/tecNO_PERMISSION/, () => card.mintCard(failing, w1, xrpl.Wallet.generate(), { t: "card", tot: 1 }))));
 await attack("failed tx", "Price publishing FAILED, but reported done", async () => !(await refused(/tecNO_PERMISSION/, () => po.publishPrices(failing, w1, { XRP: 0.5 }))));
-await attack("failed tx", "Delivery escrow FAILED to lock, but reported locked", async () => !(await refused(/tecNO_PERMISSION/, () => pe.lockForDelivery(failing, w1, { partner: W(), amount: "1000", condition: "A0", requirement: { verifiers: [W(), W(), W()], k: 2 } }))));
+await attack("failed tx", "Delivery escrow FAILED to lock, but reported locked", async () => !(await refused(/tecNO_PERMISSION/, () => pe.lockForDelivery(failing, w1, { partner: W(), amount: "1000", condition: "A0258020" + "AB".repeat(32) + "810120", requirement: { verifiers: [W(), W(), W()], k: 2 } }))));
 await attack("failed tx", "Checker's approval FAILED to post, but reported posted", async () => { const dd = await pe.deal(3, 2), fc = { ...failing, request: async q => q.command === "ledger_entry" ? { result: { node: { index: "E", Condition: dd.condition } } } : q.command === "account_tx" ? { result: { transactions: [] } } : failing.request(q) };
   return !(await refused(/tecNO_PERMISSION/, () => pe.attest(fc, w1, { owner: W(), sequence: 1, share: dd.shares[0], proofNft: "00", condition: dd.condition }))); });
 await attack("failed tx", "Proof NFT mint FAILED, but reported minted", async () => !(await refused(/tecNO_PERMISSION/, () => pod.mintProof(failing, w1, { t: "pod", id: "D1" }))));

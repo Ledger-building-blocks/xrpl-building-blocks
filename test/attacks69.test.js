@@ -4,8 +4,8 @@
    - Reading the not-yet-final "current" ledger: a transaction that looks applied there can still fail or vanish.
    The defence is ledger-quorum.js: ask two or more independent servers, pinned to the same validated ledger.
    "BLOCKED" is good. */
+import { oa } from "./_old-ledgers.js";
 import * as xrpl from "xrpl";
-import * as oa from "../blocks/official-addresses.js";
 import * as gate from "../blocks/governance-gate.js";
 import * as lq from "../blocks/ledger-quorum.js";
 const results = [], controls = [];
